@@ -86,6 +86,27 @@ describe('公开回测快照分享契约', () => {
     );
   });
 
+  it('仅对格式有效的分享链接触发不含令牌的访问统计', () => {
+    const page = readSource('index.vue');
+    const analytics = readSource('share-analytics.ts');
+
+    expect(page).toContain(
+      "import { trackPublicBacktestShareVisit } from './share-analytics';",
+    );
+    expect(page).toContain('void trackPublicBacktestShareVisit();');
+    expect(
+      page.indexOf('void trackPublicBacktestShareVisit();'),
+    ).toBeGreaterThan(
+      page.indexOf("loadError.value = '分享链接不完整或格式不正确"),
+    );
+    expect(analytics).toContain("const SHARE_PAGE_PATH = '/backtest/share';");
+    expect(analytics).toContain(
+      "const ANALYTICS_ENDPOINT = '/analytics/count';",
+    );
+    expect(analytics).not.toContain('currentToken');
+    expect(analytics).not.toContain('route.params');
+  });
+
   it('分享按钮使用服务端令牌生成链接并保留复制回退', () => {
     const button = readSource('backtest-share-button.vue');
 

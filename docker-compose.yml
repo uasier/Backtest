@@ -20,6 +20,49 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  analytics-init:
+    image: arp242/goatcounter:2.7.0
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if goatcounter db show site -find="$${ANALYTICS_VHOST}" >/dev/null 2>&1; then
+          echo "GoatCounter 站点已初始化"
+          exit 0
+        fi
+        : "$${ANALYTICS_ADMIN_EMAIL:?请配置 ANALYTICS_ADMIN_EMAIL}"
+        : "$${ANALYTICS_ADMIN_PASSWORD:?请配置 ANALYTICS_ADMIN_PASSWORD}"
+        goatcounter db create site \
+          -createdb \
+          -vhost="$${ANALYTICS_VHOST}" \
+          -user.email="$${ANALYTICS_ADMIN_EMAIL}" \
+          -user.password="$${ANALYTICS_ADMIN_PASSWORD}"
+    environment:
+      ANALYTICS_VHOST: ${ANALYTICS_VHOST:-analytics.localhost}
+      ANALYTICS_ADMIN_EMAIL: ${ANALYTICS_ADMIN_EMAIL:-}
+      ANALYTICS_ADMIN_PASSWORD: ${ANALYTICS_ADMIN_PASSWORD:-}
+    volumes:
+      - analytics_data:/home/goatcounter/goatcounter-data
+    restart: "no"
+    logging: *default-logging
+
+  analytics:
+    image: arp242/goatcounter:2.7.0
+    command: ["serve", "-automigrate"]
+    depends_on:
+      analytics-init:
+        condition: service_completed_successfully
+    volumes:
+      - analytics_data:/home/goatcounter/goatcounter-data
+    ports:
+      - "127.0.0.1:${ANALYTICS_PORT:-40002}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    logging: *default-logging
+
   backend:
     build:
       context: .
@@ -59,7 +102,13 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    environment:
+      ANALYTICS_VHOST: ${ANALYTICS_VHOST:-analytics.localhost}
+      NGINX_ENVSUBST_FILTER: ^ANALYTICS_VHOST$
     ports:
       - "${FRONTEND_PORT:-40000}:80"
     restart: unless-stopped
     logging: *default-logging
+
+volumes:
+  analytics_data:

@@ -21,6 +21,7 @@ import {
   strategyExecutionFields,
   strategyParameterFields,
 } from './backtest-share';
+import { trackPublicBacktestShareVisit } from './share-analytics';
 
 defineOptions({ name: 'PublicBacktestShare' });
 
@@ -205,6 +206,7 @@ async function loadShare(currentToken: string) {
     loadError.value = '分享链接不完整或格式不正确，请联系分享者重新生成。';
     return;
   }
+  void trackPublicBacktestShareVisit();
   loading.value = true;
   try {
     const loadedShare = await getPublicBacktestShareApi(currentToken);

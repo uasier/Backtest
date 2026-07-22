@@ -35,7 +35,7 @@ RUN sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|g' /etc/apk/repositories
     && rm -f /etc/nginx/conf.d/default.conf
 
 COPY --from=builder /app/apps/web-antd/dist /usr/share/nginx/html
-COPY nginx.docker.conf /etc/nginx/conf.d/default.conf
+COPY nginx.docker.conf /etc/nginx/templates/default.conf.template
 
 EXPOSE 80
 

@@ -1,4 +1,4 @@
-<!-- 拼写检查术语白名单：cspell:ignore Gunicorn OHLC -->
+<!-- 拼写检查术语白名单：cspell:ignore GoatCounter Gunicorn OHLC -->
 
 # 回测系统 / Backtest System
 
@@ -27,6 +27,7 @@
 - **绩效分析**：展示总收益、年化收益、买入持有基准、超额收益、最大回撤、资金周转值、资金收益率、费用和成交明细。
 - **交互式图表**：提供 K 线、权益曲线、持仓与现金数据、买卖标记和悬浮明细，兼容亮色与暗色模式。
 - **公开回测快照**：将参数和服务端重新执行得到的权威结果冻结为只读链接，可匿名查看。
+- **隐私友好统计**：公开快照使用自托管 GoatCounter 汇总访问人数与趋势，不上传分享令牌、账户或回测内容。
 - **本地账号与权限**：内置首管理员向导、注册审批、角色权限和动态菜单。
 - **前后端接口隔离**：四个策略页面分别使用独立的行情准备、覆盖查询、执行和分享接口，便于按页面进行权限管理。
 
@@ -36,7 +37,7 @@
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vben Admin、Ant Design Vue、Vite |
 | 后端 | Python 3.9、Django 4.2、Django REST Framework、SimpleJWT |
-| 数据 | SQLite（默认）、MySQL（可选）、Pandas、PyArrow、Parquet、PyTDX |
+| 数据 | SQLite（默认）、MySQL（可选）、GoatCounter、Pandas、PyArrow、Parquet、PyTDX |
 | 缓存 | Redis（Docker Compose 默认启用，本地开发可选） |
 | 部署 | Docker Compose、Gunicorn、Nginx |
 | 质量保障 | Django TestCase、Vitest、Ruff、Oxlint、TypeScript 类型检查 |
@@ -50,7 +51,8 @@
 ```bash
 cp .env.example .env
 
-# 编辑 .env，将 DJANGO_SECRET_KEY 替换为随机且唯一的值
+# 编辑 .env，将 DJANGO_SECRET_KEY 和 ANALYTICS_ADMIN_PASSWORD
+# 分别替换为随机且唯一的值，并填写统计后台管理员邮箱
 
 # 首次启动先构建镜像，再创建数据库表
 docker compose build
@@ -65,6 +67,7 @@ docker compose up -d
 - Web：<http://localhost:40000>
 - 后端健康检查：<http://localhost:40001/health>
 - 后端就绪检查：<http://localhost:40001/ready>
+- 分享访问统计后台：<http://analytics.localhost:40002>
 
 首次打开 Web 页面时，如果数据库中还没有用户，系统会自动进入首管理员创建向导。普通用户注册后默认为待审批状态，需要管理员在“系统管理 → 用户管理”中批准。
 
@@ -75,7 +78,7 @@ docker compose logs -f
 docker compose down
 ```
 
-> `backend/data/` 和 `backend/logs/` 会挂载到宿主机。升级或重建服务前，请先备份需要保留的数据库、行情快照和日志。
+> `backend/data/`、`backend/logs/` 和 Compose 的 `analytics_data` 卷保存业务与统计数据。升级或重建服务前，请先备份需要保留的数据库、行情快照、访问统计和日志。
 
 ## 本地开发
 
@@ -210,6 +213,10 @@ flowchart LR
 | `DJANGO_SECRET_KEY` | 示例占位值 | 生产环境必须替换为随机且唯一的值 |
 | `FRONTEND_PORT` | `40000` | 前端宿主机端口 |
 | `BACKEND_PORT` | `40001` | 后端宿主机端口 |
+| `ANALYTICS_PORT` | `40002` | GoatCounter 后台端口，仅绑定宿主机回环地址 |
+| `ANALYTICS_VHOST` | `analytics.localhost` | GoatCounter 站点域名，至少两段且不含端口 |
+| `ANALYTICS_ADMIN_EMAIL` | `admin@example.com` | 首次初始化统计后台的管理员邮箱 |
+| `ANALYTICS_ADMIN_PASSWORD` | 示例占位值 | 首次初始化统计后台的管理员密码，生产环境必须替换 |
 | `DATABASE_ENGINE` | `sqlite` | 可选 `sqlite` 或 `mysql` |
 | `SQLITE_NAME` | `backend/data/grid_backtest.sqlite3` | SQLite 数据库路径 |
 | `SQLITE_TIMEOUT_SECONDS` | `20` | SQLite 写锁等待秒数，最小为 `1` |
@@ -250,6 +257,8 @@ Docker Compose 配置：
 ```bash
 docker compose -p grid-backtest config --quiet
 ```
+
+分享页统计使用固定页面标识 `/backtest/share`，不会把 URL 中的分享 UUID 发送给 GoatCounter。统计脚本和服务均按失败开放设计；统计容器暂时不可用时，公开快照及其业务接口仍可正常使用。查看统计、远程访问、备份和恢复方法见 [Docker Compose 部署说明](./DEPLOYMENT.md)。
 
 ## 升级现有部署
 
