@@ -1,54 +1,89 @@
-interface GoatCounterApi {
-  count(options: { path: string; title: string }): void;
+type UmamiPageviewProperties = Record<string, unknown> & {
+  title?: string;
+  url?: string;
+};
+
+interface UmamiApi {
+  track(
+    callback: (properties: UmamiPageviewProperties) => UmamiPageviewProperties,
+  ): Promise<unknown> | unknown;
 }
 
 declare global {
   interface Window {
-    goatcounter?: GoatCounterApi;
+    umami?: UmamiApi;
   }
 }
 
-const ANALYTICS_ENDPOINT = '/analytics/count';
-const ANALYTICS_SCRIPT_PATH = '/analytics/count.js';
-const ANALYTICS_SCRIPT_SELECTOR = 'script[data-share-analytics="goatcounter"]';
+const ANALYTICS_CONFIG_PATH = '/analytics/share-config.json';
+const ANALYTICS_SCRIPT_PATH = '/analytics/script.js';
+const ANALYTICS_SCRIPT_SELECTOR = 'script[data-share-analytics="umami"]';
 const SHARE_PAGE_PATH = '/backtest/share';
 const SHARE_PAGE_TITLE = '公开回测快照';
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+let configuredWebsiteId: string | undefined;
+let configLoading: Promise<string | undefined> | undefined;
 let scriptLoading: Promise<boolean> | undefined;
 
-function hasGoatCounterApi() {
-  return typeof window.goatcounter?.count === 'function';
+function hasUmamiApi() {
+  return typeof window.umami?.track === 'function';
 }
 
-function loadGoatCounter() {
-  if (hasGoatCounterApi()) return Promise.resolve(true);
+async function loadWebsiteId() {
+  if (configuredWebsiteId) return configuredWebsiteId;
+  if (configLoading) return configLoading;
+
+  configLoading = fetch(ANALYTICS_CONFIG_PATH, { cache: 'no-store' })
+    .then(async (response) => {
+      if (!response.ok) return undefined;
+      const payload = (await response.json()) as { websiteId?: unknown };
+      if (
+        typeof payload.websiteId !== 'string' ||
+        !UUID_PATTERN.test(payload.websiteId)
+      ) {
+        return undefined;
+      }
+      configuredWebsiteId = payload.websiteId;
+      return configuredWebsiteId;
+    })
+    .catch(() => undefined)
+    .then((websiteId) => {
+      if (!websiteId) configLoading = undefined;
+      return websiteId;
+    });
+
+  return configLoading;
+}
+
+function loadUmami(websiteId: string) {
+  if (hasUmamiApi()) return Promise.resolve(true);
   if (scriptLoading) return scriptLoading;
 
   const existingScript = document.querySelector<HTMLScriptElement>(
     ANALYTICS_SCRIPT_SELECTOR,
   );
-  if (existingScript?.dataset.analyticsLoaded === 'true') {
-    return Promise.resolve(false);
-  }
-
   const script = existingScript ?? document.createElement('script');
   if (!existingScript) {
-    script.async = true;
+    script.defer = true;
     script.src = ANALYTICS_SCRIPT_PATH;
-    script.dataset.goatcounter = ANALYTICS_ENDPOINT;
-    script.dataset.goatcounterSettings = JSON.stringify({
-      no_events: true,
-      no_onload: true,
-    });
-    script.dataset.shareAnalytics = 'goatcounter';
+    script.dataset.websiteId = websiteId;
+    script.dataset.autoTrack = 'false';
+    script.dataset.shareAnalytics = 'umami';
   }
 
   scriptLoading = new Promise<boolean>((resolve) => {
     script.addEventListener(
       'load',
       () => {
-        script.dataset.analyticsLoaded = 'true';
-        resolve(hasGoatCounterApi());
+        const loaded = hasUmamiApi();
+        script.dataset.analyticsLoaded = String(loaded);
+        if (!loaded) {
+          script.remove();
+          scriptLoading = undefined;
+        }
+        resolve(loaded);
       },
       { once: true },
     );
@@ -69,13 +104,15 @@ function loadGoatCounter() {
 
 async function trackPublicBacktestShareVisit() {
   try {
-    if (!(await loadGoatCounter())) return false;
-    const counter = window.goatcounter;
-    if (!counter) return false;
-    counter.count({
-      path: SHARE_PAGE_PATH,
+    const websiteId = await loadWebsiteId();
+    if (!websiteId || !(await loadUmami(websiteId))) return false;
+    const analytics = window.umami;
+    if (!analytics) return false;
+    await analytics.track((properties) => ({
+      ...properties,
       title: SHARE_PAGE_TITLE,
-    });
+      url: SHARE_PAGE_PATH,
+    }));
     return true;
   } catch {
     return false;

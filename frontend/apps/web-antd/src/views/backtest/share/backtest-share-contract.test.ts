@@ -101,8 +101,12 @@ describe('公开回测快照分享契约', () => {
     );
     expect(analytics).toContain("const SHARE_PAGE_PATH = '/backtest/share';");
     expect(analytics).toContain(
-      "const ANALYTICS_ENDPOINT = '/analytics/count';",
+      "const ANALYTICS_CONFIG_PATH = '/analytics/share-config.json';",
     );
+    expect(analytics).toContain(
+      "const ANALYTICS_SCRIPT_PATH = '/analytics/script.js';",
+    );
+    expect(analytics).toContain("script.dataset.autoTrack = 'false';");
     expect(analytics).not.toContain('currentToken');
     expect(analytics).not.toContain('route.params');
   });

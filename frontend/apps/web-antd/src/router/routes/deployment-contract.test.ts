@@ -48,29 +48,46 @@ describe('docker 部署契约', () => {
     ).toBe(false);
   });
 
-  it('goatcounter 使用固定镜像、幂等初始化和独立持久卷', () => {
+  it('umami 使用固定镜像、PostgreSQL 健康依赖和独立持久卷', () => {
     const compose = readProjectFile('../../../../../../docker-compose.yml');
 
-    expect(compose).toContain('image: arp242/goatcounter:2.7.0');
-    expect(compose).toContain('goatcounter db show site');
-    expect(compose).toContain('goatcounter db create site');
-    expect(compose).toContain('condition: service_completed_successfully');
-    expect(compose).toContain(
-      'analytics_data:/home/goatcounter/goatcounter-data',
-    );
-    expect(compose).toContain('http://127.0.0.1:8080/status');
-    expect(compose).toContain(`127.0.0.1:\${ANALYTICS_PORT:-40002}:8080`);
+    expect(compose).toContain('image: ghcr.io/umami-software/umami:3.1.0');
+    expect(compose).toContain('image: postgres:15.18-alpine');
+    expect(compose).toContain('DATABASE_URL: postgresql://umami:');
+    expect(compose).toContain('APP_SECRET: ${UMAMI_APP_SECRET');
+    expect(compose).toContain('umami_postgres_data:/var/lib/postgresql/data');
+    expect(compose).toContain(`pg_isready -U $\${POSTGRES_USER}`);
+    expect(compose).toContain('http://127.0.0.1:3000/api/heartbeat');
+    expect(compose).toContain(`127.0.0.1:\${ANALYTICS_PORT:-40002}:3000`);
+    expect(compose).not.toContain('goatcounter');
   });
 
-  it('公开入口只同源代理 GoatCounter 采集端点', () => {
+  it('umami 初始化器幂等改密并按固定 UUID 创建网站', () => {
+    const compose = readProjectFile('../../../../../../docker-compose.yml');
+    const initializer = readProjectFile(
+      '../../../../../../scripts/init-umami.mjs',
+    );
+
+    expect(compose).toContain('profiles: ["bootstrap"]');
+    expect(compose).toContain('image: node:22.22.0-alpine');
+    expect(initializer).toContain("const DEFAULT_ADMIN_PASSWORD = 'umami';");
+    expect(initializer).toContain("await request('/api/me/password'");
+    expect(initializer).toContain("await request('/api/websites'");
+    expect(initializer).toContain('id: websiteId');
+    expect(initializer).not.toContain('console.log(adminPassword');
+  });
+
+  it('公开入口只同源代理 Umami 分享页采集端点', () => {
     const compose = readProjectFile('../../../../../../docker-compose.yml');
     const nginx = readProjectFile('../../../../../nginx.docker.conf');
 
-    expect(compose).toContain('NGINX_ENVSUBST_FILTER: ^ANALYTICS_VHOST$');
+    expect(compose).toContain('NGINX_ENVSUBST_FILTER: ^UMAMI_WEBSITE_ID$');
     expect(nginx).toContain('resolver 127.0.0.11');
-    expect(nginx).toContain('location = /analytics/count.js');
-    expect(nginx).toContain('location = /analytics/count');
-    expect(nginx).toContain(`proxy_set_header Host \${ANALYTICS_VHOST};`);
+    expect(nginx).toContain('location = /analytics/share-config.json');
+    expect(nginx).toContain('location = /analytics/script.js');
+    expect(nginx).toContain('location = /analytics/api/send');
+    expect(nginx).toContain('proxy_pass $analytics_upstream/api/send;');
+    expect(nginx).toContain('proxy_set_header User-Agent $http_user_agent;');
     expect(nginx).not.toContain('location /analytics/');
   });
 

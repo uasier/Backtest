@@ -29,7 +29,7 @@ describe('默认端口配置契约', () => {
 
     expect(compose).toContain(`\${BACKEND_PORT:-40001}:40001`);
     expect(compose).toContain(`\${FRONTEND_PORT:-40000}:80`);
-    expect(compose).toContain(`127.0.0.1:\${ANALYTICS_PORT:-40002}:8080`);
+    expect(compose).toContain(`127.0.0.1:\${ANALYTICS_PORT:-40002}:3000`);
     expect(nginx).toContain('proxy_pass http://backend:40001/api/;');
   });
 });
