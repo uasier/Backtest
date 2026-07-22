@@ -1,0 +1,61 @@
+# 本地环境变量
+/.env
+/.env.local
+/backend/.env
+/backend/.env.local
+/frontend/.env.local
+/frontend/.env.*.local
+**/.env.local
+**/.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.uv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+.turbo/
+**/.turbo/
+coverage/
+*.tsbuildinfo
+dist.zip
+dist.tar
+dist.war
+
+# 运行时数据与日志
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+backend/data/*
+!backend/data/.gitkeep
+backend/logs/
+scripts/logs/
+scripts/backups/
+logs/
+tmp/
+.pids/
+pids/
+*.pid
+*.log
+
+# 本地工具与编辑器
+.Codex/
+.codex/
+.code-index
+.DS_Store
+.idea/
+.vscode/
+*.swp

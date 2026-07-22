@@ -1,0 +1,65 @@
+name: grid-backtest
+
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  redis:
+    image: redis:7.4.6-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--loglevel", "warning"]
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    logging: *default-logging
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: grid-backtest-backend:local
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: prod
+      ALLOWED_HOSTS: ${DOCKER_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DATABASE_ENGINE: ${DATABASE_ENGINE:-sqlite}
+      SQLITE_NAME: /app/data/grid_backtest.sqlite3
+      SQLITE_TIMEOUT_SECONDS: ${SQLITE_TIMEOUT_SECONDS:-20}
+      REDIS_URL: redis://redis:6379/1
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-0}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      LOG_DIR: /app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./backend/data:/app/data
+      - ./backend/logs:/app/logs
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-40001}:40001"
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: grid-backtest-frontend:local
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-40000}:80"
+    restart: unless-stopped
+    logging: *default-logging

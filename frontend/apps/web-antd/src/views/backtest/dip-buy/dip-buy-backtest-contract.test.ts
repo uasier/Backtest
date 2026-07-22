@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+const currentDir = dirname(fileURLToPath(import.meta.url));
+
+function readSource(relativePath: string) {
+  return readFileSync(resolve(currentDir, relativePath), 'utf8');
+}
+
+describe('跌幅加仓回测页面契约', () => {
+  it('使用专属接口自动准备行情并展示 K 线、信号、净值和亮暗主题', () => {
+    const api = readSource('../../../api/dip-buy-backtest.ts');
+    const chart = readSource('../components/equity-chart.vue');
+    const klineCard = readSource('../components/backtest-kline-card.vue');
+    const page = readSource('index.vue');
+
+    expect(api).toContain('/dip-buy-backtests/market-data/prepare/');
+    expect(api).toContain('/dip-buy-backtests/market-data/status/');
+    expect(api).toContain('/dip-buy-backtests/coverage/');
+    expect(api).toContain('/dip-buy-backtests/run/');
+    expect(api).not.toContain('/grid-backtests/');
+    expect(api).not.toContain('/kline/');
+    expect(chart).toContain('LineSeries');
+    expect(chart).toContain('props.isDark');
+    expect(chart).toContain('subscribeCrosshairMove(handleCrosshairMove)');
+    expect(chart).toContain('unsubscribeCrosshairMove(handleCrosshairMove)');
+    expect(chart).toContain('createSeriesMarkers(strategySeries)');
+    expect(chart).toContain('fixLeftEdge: true');
+    expect(chart).toContain('fixRightEdge: true');
+    expect(chart).toContain('minBarSpacing: equityMinimumBarSpacing');
+    expect(chart).toContain('持仓数量');
+    expect(chart).toContain('持仓市值');
+    expect(chart).toContain('当前持仓盈亏');
+    expect(chart).toContain('现金');
+    expect(chart).toContain('买入持有市值');
+    expect(api).toContain('position_value: number;');
+    expect(api).toContain('position_pnl_ratio: number;');
+    expect(api).toContain('cash: number;');
+    expect(api).toContain('capital_turnover_value: number;');
+    expect(api).toContain('capital_return: number;');
+    expect(api).not.toContain('capital_utilization: number;');
+    expect(api).not.toContain('utilized_capital_return: number;');
+    expect(page).toContain('当日下跌阈值（%）');
+    expect(page).toContain('整体浮盈清仓阈值（%）');
+    expect(page).toContain('执行时后端按当前账号重新读取');
+    expect(page).toContain('本次实际采用');
+    expect(page).toContain('data.trading_fees');
+    expect(page).toContain('onActivated(refreshTradingFees)');
+    expect(page.match(/\sdisabled\s/g)).toHaveLength(4);
+    expect(page).toContain('下一交易日开盘成交');
+    expect(page).toContain('资金周转值');
+    expect(page).toContain('资金收益率');
+    expect(page).toContain('各批买入成交额×持有自然日÷回测总自然日');
+    expect(page).toContain('总收益金额÷资金周转值');
+    expect(page).not.toContain('平均资金利用率');
+    expect(page).not.toContain('利用资金收益率');
+    expect(page).toContain('资金周转口径');
+    expect(page).toContain('prepareDipBuyBacktestMarketDataApi');
+    expect(page).toContain('导入/更新并加载');
+    expect(page).toContain('<MarketDataStatus');
+    expect(page).toContain('<BacktestKlineCard');
+    expect(klineCard).toContain('最近五年日线');
+    expect(klineCard).toContain('不能选择数据为空的日期');
+    expect(page).toContain('默认回测近五年');
+    expect(page).toContain(':trades="result.trades"');
+    expect(page).toContain('成交明细');
+    expect(page).toContain('回测假设与数据限制');
+    expect(page).toContain(':is-dark="isDark"');
+  });
+});

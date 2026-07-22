@@ -1,0 +1,223 @@
+/*
+ * 弹窗内容必须是不透明的：覆盖 Ant Design Modal/Drawer 与 Vben(Reka) Dialog/Sheet。
+ * 不覆盖 mask/overlay，保留背景遮罩的可视层级。
+ */
+:where(
+  .ant-modal-content,
+  .ant-modal-header,
+  .ant-modal-body,
+  .ant-modal-footer,
+  .ant-drawer-content,
+  .ant-drawer-header,
+  .ant-drawer-body,
+  .ant-drawer-footer
+) {
+  background-color: var(
+    --ant-color-bg-elevated,
+    var(--ant-color-bg-container, #fff)
+  ) !important;
+  opacity: 1 !important;
+}
+
+:where([role='dialog']) {
+  opacity: 1 !important;
+}
+
+:where([role='dialog'][data-state]) {
+  background-color: hsl(var(--background)) !important;
+}
+
+/*
+ * Ant Design 的静态弹窗、Popconfirm 等浮层不一定能吃到页面内
+ * ConfigProvider 的暗色 token。这里统一兜底暗色模式，避免业务页
+ * 按钮弹窗出现深底黑字、白底白字或浅底灰字。
+ */
+html.dark
+  :where(
+    .ant-modal-content,
+    .ant-modal-header,
+    .ant-modal-body,
+    .ant-modal-footer,
+    .ant-drawer-content,
+    .ant-drawer-header,
+    .ant-drawer-body,
+    .ant-drawer-footer,
+    .ant-popover-inner
+  ) {
+  color: hsl(var(--foreground)) !important;
+  background-color: hsl(var(--card)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+html.dark :where(.ant-popover-arrow::before) {
+  background-color: hsl(var(--card)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal-title,
+    .ant-modal-body,
+    .ant-drawer-title,
+    .ant-drawer-body,
+    .ant-popover-title,
+    .ant-popover-inner-content,
+    .ant-popconfirm-title,
+    .ant-popconfirm-message-title,
+    .ant-popconfirm-description,
+    .ant-form-item-label > label,
+    .ant-radio-wrapper,
+    .ant-checkbox-wrapper
+  ) {
+  color: hsl(var(--foreground)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal .ant-input,
+    .ant-modal textarea.ant-input,
+    .ant-modal .ant-input-number,
+    .ant-modal .ant-select-selector,
+    .ant-modal .ant-picker,
+    .ant-drawer .ant-input,
+    .ant-drawer textarea.ant-input,
+    .ant-drawer .ant-input-number,
+    .ant-drawer .ant-select-selector,
+    .ant-drawer .ant-picker
+  ) {
+  color: hsl(var(--foreground)) !important;
+  background-color: hsl(var(--background)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal .ant-input::placeholder,
+    .ant-modal textarea.ant-input::placeholder,
+    .ant-drawer .ant-input::placeholder,
+    .ant-drawer textarea.ant-input::placeholder
+  ) {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal .ant-select-selection-item,
+    .ant-modal .ant-picker-input > input
+  ) {
+  color: hsl(var(--foreground)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal .ant-select-selection-placeholder,
+    .ant-modal .ant-picker-input > input::placeholder
+  ) {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+html.dark :where(.ant-modal .ant-btn-default, .ant-popover .ant-btn-default) {
+  color: hsl(var(--foreground)) !important;
+  background-color: hsl(var(--card)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal .ant-btn-default:hover,
+    .ant-popover .ant-btn-default:hover
+  ) {
+  color: hsl(var(--primary)) !important;
+  border-color: hsl(var(--primary)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal .ant-btn-primary:not(.ant-btn-dangerous),
+    .ant-popover .ant-btn-primary:not(.ant-btn-dangerous)
+  ) {
+  color: #fff !important;
+  background-color: hsl(var(--primary)) !important;
+  border-color: hsl(var(--primary)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal .ant-btn-primary.ant-btn-dangerous,
+    .ant-popover .ant-btn-primary.ant-btn-dangerous
+  ) {
+  color: #fff !important;
+  background-color: #ef4444 !important;
+  border-color: #ef4444 !important;
+}
+
+html.dark :where(.ant-modal-confirm .ant-modal-content) {
+  color: hsl(var(--foreground)) !important;
+  background-color: hsl(var(--card)) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  box-shadow: 0 24px 72px rgb(0 0 0 / 48%) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal-confirm .ant-modal-body,
+    .ant-modal-confirm .ant-modal-confirm-body-wrapper,
+    .ant-modal-confirm .ant-modal-confirm-body,
+    .ant-modal-confirm .ant-modal-confirm-paragraph
+  ) {
+  color: hsl(var(--foreground)) !important;
+  background-color: hsl(var(--card)) !important;
+}
+
+html.dark :where(.ant-modal-confirm .ant-modal-confirm-title) {
+  color: hsl(var(--foreground)) !important;
+}
+
+html.dark :where(.ant-modal-confirm .ant-modal-confirm-content) {
+  color: hsl(var(--muted-foreground)) !important;
+  white-space: pre-wrap;
+}
+
+html.dark :where(.ant-modal-confirm .ant-modal-confirm-btns .ant-btn-default) {
+  color: hsl(var(--foreground)) !important;
+  background-color: hsl(var(--card)) !important;
+  border-color: hsl(var(--border)) !important;
+}
+
+html.dark
+  :where(.ant-modal-confirm .ant-modal-confirm-btns .ant-btn-default:hover) {
+  color: hsl(var(--primary)) !important;
+  border-color: hsl(var(--primary)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal-confirm
+      .ant-modal-confirm-btns
+      .ant-btn-primary:not(.ant-btn-dangerous)
+  ) {
+  color: #fff !important;
+  background-color: hsl(var(--primary)) !important;
+  border-color: hsl(var(--primary)) !important;
+}
+
+html.dark
+  :where(
+    .ant-modal-confirm
+      .ant-modal-confirm-btns
+      .ant-btn-primary.ant-btn-dangerous
+  ) {
+  color: #fff !important;
+}
+
+html.dark :where(.ant-modal-confirm-info .ant-modal-confirm-body > .anticon) {
+  color: hsl(var(--primary)) !important;
+}
+
+html.dark
+  :where(.ant-modal-confirm-warning .ant-modal-confirm-body > .anticon) {
+  color: #fbbf24 !important;
+}
+
+html.dark :where(.ant-modal-confirm-error .ant-modal-confirm-body > .anticon) {
+  color: #f87171 !important;
+}

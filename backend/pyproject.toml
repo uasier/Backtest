@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["config*", "apps*"]
+exclude = ["tests*"]
+
+[project]
+name = "drf-starter"
+version = "1.0.0"
+description = "Python + DRF + SQLite 默认配置基础骨架"
+requires-python = ">=3.9,<3.10"
+
+dependencies = [
+    "django>=4.2,<5",
+    "djangorestframework>=3.14,<4",
+    "djangorestframework-simplejwt>=5.3,<6",
+    "django-cors-headers>=4.3,<5",
+    "gunicorn>=21,<23",
+    "mysqlclient>=2.2,<3",
+    "loguru>=0.7",
+    "pandas==2.2.2",
+    "pyarrow==21.0.0",
+    "pytdx==1.72",
+    "redis>=5,<6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-django>=4.8",
+    "ruff>=0.3",
+]
+
+[[tool.uv.index]]
+name = "tsinghua"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+
+[tool.ruff]
+line-length = 110
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "C4"]
+ignore = ["E501"]

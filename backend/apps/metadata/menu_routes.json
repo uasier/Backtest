@@ -1,0 +1,113 @@
+[
+  {
+    "name": "KlineMarket",
+    "path": "/market/kline",
+    "component": "market/kline/index",
+    "meta": {
+      "icon": "lucide:trending-up",
+      "order": 1,
+      "permissionCode": "market:kline:view",
+      "title": "K线行情"
+    }
+  },
+  {
+    "name": "GridBacktest",
+    "path": "/backtest/grid",
+    "component": "backtest/grid/index",
+    "meta": {
+      "icon": "lucide:grid-3x3",
+      "order": 2,
+      "permissionCode": "backtest:grid:view",
+      "title": "网格回测"
+    }
+  },
+  {
+    "name": "DipBuyBacktest",
+    "path": "/backtest/dip-buy",
+    "component": "backtest/dip-buy/index",
+    "meta": {
+      "icon": "lucide:chart-no-axes-combined",
+      "order": 3,
+      "permissionCode": "backtest:dip-buy:view",
+      "title": "跌幅加仓"
+    }
+  },
+  {
+    "name": "PositionLossBacktest",
+    "path": "/backtest/position-loss",
+    "component": "backtest/position-loss/index",
+    "meta": {
+      "icon": "lucide:chart-spline",
+      "order": 4,
+      "permissionCode": "backtest:position-loss:view",
+      "title": "持仓亏损加仓"
+    }
+  },
+  {
+    "name": "DrawdownBuyBacktest",
+    "path": "/backtest/drawdown-buy",
+    "component": "backtest/drawdown-buy/index",
+    "meta": {
+      "icon": "lucide:chart-candlestick",
+      "order": 5,
+      "permissionCode": "backtest:drawdown-buy:view",
+      "title": "回撤买入"
+    }
+  },
+  {
+    "name": "TradingFeeSettings",
+    "path": "/settings/trading-fees",
+    "component": "settings/trading-fees/index",
+    "meta": {
+      "icon": "lucide:receipt-text",
+      "order": 6,
+      "permissionCode": "account:trading-fee:view",
+      "title": "交易费用设置"
+    }
+  },
+  {
+    "name": "System",
+    "path": "/system",
+    "redirect": "/system/users",
+    "meta": {
+      "icon": "lucide:settings",
+      "order": 7,
+      "permissionCode": [
+        "system:admin",
+        "system:user:list",
+        "system:user-role:list",
+        "system:permission:manage",
+        "system:permission-matrix:read",
+        "system:role:list"
+      ],
+      "title": "系统管理"
+    },
+    "children": [
+      {
+        "name": "UserManage",
+        "path": "/system/users",
+        "component": "system/users/index",
+        "meta": {
+          "icon": "lucide:users",
+          "permissionCode": "system:user:list",
+          "title": "用户管理"
+        }
+      },
+      {
+        "name": "PermissionManage",
+        "path": "/system/permissions",
+        "component": "system/permissions/index",
+        "meta": {
+          "icon": "lucide:key-round",
+          "permissionCode": [
+            "system:permission:manage",
+            "system:permission-matrix:read",
+            "system:user-role:list",
+            "system:role:list"
+          ],
+          "title": "权限管理"
+        }
+      }
+    ]
+  }
+]

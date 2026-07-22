@@ -1,0 +1,75 @@
+# ============================================================
+# 网格回测 Web Antd · 前端 Nginx 站点
+# ------------------------------------------------------------
+# 用途：
+#   1. 静态托管 vben 构建产物（SPA fallback → index.html）
+#   2. /api/* 反向代理到 Django + DRF 后端
+#   3. 静态资源强缓存
+# ------------------------------------------------------------
+# 部署步骤：
+#   1. 在前端项目根 `pnpm build:antd` 生成 dist/
+#   2. 把 dist/* 复制到服务器 /var/www/grid-backtest-web/
+#   3. 复制本文件到 /etc/nginx/conf.d/grid-backtest-web.conf 并按需替换占位
+#   4. nginx -t && systemctl reload nginx
+# ============================================================
+
+server {
+  listen       80;
+  server_name  grid.example.com;  # ← 替换为真实域名
+
+  client_max_body_size 50m;
+  server_tokens off;
+
+  # gzip 压缩（已在前端构建阶段产出 .gz，但保留 nginx 端兜底）
+  gzip on;
+  gzip_vary on;
+  gzip_min_length 1024;
+  gzip_types
+    text/plain
+    text/css
+    application/javascript
+    application/json
+    application/xml
+    image/svg+xml
+    font/ttf
+    font/otf
+    font/woff
+    font/woff2;
+
+  root  /var/www/grid-backtest-web;  # ← 替换为 dist 部署路径
+  index index.html;
+
+  # 带 hash 的静态资源走强缓存（vben 输出目录是 js / css / fonts / assets）
+  location ~* ^/(js|css|fonts|assets)/ {
+    expires 30d;
+    add_header Cache-Control "public, max-age=2592000, immutable";
+    try_files $uri =404;
+  }
+
+  # /api/* 反代到 Django 后端（runserver 默认 40001；线上请改为 gunicorn 端口）
+  location /api/ {
+    proxy_pass         http://127.0.0.1:40001/api/;  # ← 替换为后端实际地址
+    proxy_http_version 1.1;
+    proxy_set_header   Host              $host;
+    proxy_set_header   X-Real-IP         $remote_addr;
+    proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header   X-Forwarded-Proto $scheme;
+    # 保留原始来源信息，供后端执行同源请求检查
+    proxy_set_header   Origin            $http_origin;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+    proxy_connect_timeout 30s;
+  }
+
+  # SPA fallback：所有非静态、非 /api 路径都返回 index.html
+  location / {
+    try_files $uri $uri/ /index.html;
+    add_header Cache-Control "no-cache, no-store, must-revalidate";
+  }
+
+  # 错误页
+  error_page 500 502 503 504 /50x.html;
+  location = /50x.html {
+    root /usr/share/nginx/html;
+  }
+}

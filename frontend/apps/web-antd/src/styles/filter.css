@@ -1,0 +1,117 @@
+.app-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  width: 100%;
+  margin-bottom: 16px;
+}
+
+.app-filter-bar--between {
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.app-filter-group,
+.app-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.app-filter-group {
+  flex: 1 1 auto;
+}
+
+.app-filter-actions {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.app-filter-field {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-filter-label {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+
+.app-filter-control {
+  flex: 0 1 var(--app-filter-control-width, 168px);
+  width: var(--app-filter-control-width, 168px) !important;
+  max-width: 100%;
+}
+
+.app-filter-field > .app-filter-control {
+  flex: none;
+}
+
+.app-filter-control--wide {
+  --app-filter-control-width: 240px;
+}
+
+.app-filter-control--medium {
+  --app-filter-control-width: 200px;
+}
+
+.app-filter-control--compact {
+  --app-filter-control-width: 136px;
+}
+
+.app-filter-button {
+  flex: 0 0 auto;
+}
+
+@media (min-width: 1200px) {
+  .app-filter-bar--dense .app-filter-control {
+    --app-filter-control-width: 152px;
+  }
+
+  .app-filter-bar--dense .app-filter-control--wide {
+    --app-filter-control-width: 220px;
+  }
+
+  .app-filter-bar--dense .app-filter-control--medium {
+    --app-filter-control-width: 176px;
+  }
+
+  .app-filter-bar--dense .app-filter-control--compact {
+    --app-filter-control-width: 124px;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-filter-bar,
+  .app-filter-group,
+  .app-filter-actions {
+    align-items: stretch;
+  }
+
+  .app-filter-field {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .app-filter-bar--between .app-filter-actions {
+    width: 100%;
+  }
+
+  .app-filter-control,
+  .app-filter-field > .app-filter-control,
+  .app-filter-button,
+  .app-filter-actions > .ant-btn {
+    flex: 1 1 100%;
+    width: 100% !important;
+  }
+}
