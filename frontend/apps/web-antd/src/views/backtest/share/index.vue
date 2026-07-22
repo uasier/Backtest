@@ -4,6 +4,7 @@ import type { PublicBacktestShare, TradingFeeValues } from '#/api';
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
+import { ExternalLink, Github } from '@vben/icons';
 import { usePreferences } from '@vben/preferences';
 
 import { Alert, Card, Empty, Spin, Table, Tag } from 'ant-design-vue';
@@ -22,6 +23,8 @@ import {
 } from './backtest-share';
 
 defineOptions({ name: 'PublicBacktestShare' });
+
+const PROJECT_REPOSITORY_URL = 'https://github.com/uasier/Backtest';
 
 const route = useRoute();
 const { isDark } = usePreferences();
@@ -241,6 +244,29 @@ watch(token, loadShare, { immediate: true });
             {{ formatCreatedAt(share.created_at) }}
           </p>
         </div>
+        <a
+          :href="PROJECT_REPOSITORY_URL"
+          aria-label="在 GitHub 查看 Backtest 项目（在新窗口打开）"
+          class="group flex w-full items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-foreground shadow-sm transition-colors hover:border-primary/50 hover:bg-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          <span
+            class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-foreground text-background"
+          >
+            <Github aria-hidden="true" class="size-5" />
+          </span>
+          <span class="min-w-0">
+            <span class="block text-xs text-muted-foreground">项目地址</span>
+            <span class="block truncate text-sm font-medium">
+              github.com/uasier/Backtest
+            </span>
+          </span>
+          <ExternalLink
+            aria-hidden="true"
+            class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+          />
+        </a>
       </header>
 
       <div v-if="loading" class="flex min-h-80 items-center justify-center">
