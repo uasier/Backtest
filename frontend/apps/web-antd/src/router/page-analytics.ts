@@ -1,3 +1,12 @@
+import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
+
+// 拼写检查术语白名单：cspell:ignore umami
+
+type AnalyticsRoute = Pick<
+  RouteLocationNormalizedLoaded,
+  'meta' | 'name' | 'path'
+>;
+
 type UmamiPageviewProperties = Record<string, unknown> & {
   title?: string;
   url?: string;
@@ -15,11 +24,13 @@ declare global {
   }
 }
 
-const ANALYTICS_CONFIG_PATH = '/analytics/share-config.json';
+const ANALYTICS_CONFIG_PATH = '/analytics/site-config.json';
 const ANALYTICS_SCRIPT_PATH = '/analytics/script.js';
-const ANALYTICS_SCRIPT_SELECTOR = 'script[data-share-analytics="umami"]';
-const SHARE_PAGE_PATH = '/backtest/share';
-const SHARE_PAGE_TITLE = '公开回测快照';
+const ANALYTICS_SCRIPT_SELECTOR = 'script[data-site-analytics="umami"]';
+const ROUTE_PATH_OVERRIDES: Readonly<Record<string, string>> = {
+  FallbackNotFound: '/404',
+  PublicBacktestShare: '/backtest/share',
+};
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -29,6 +40,18 @@ let scriptLoading: Promise<boolean> | undefined;
 
 function hasUmamiApi() {
   return typeof window.umami?.track === 'function';
+}
+
+function resolveAnalyticsPage(route: AnalyticsRoute) {
+  const routeName = typeof route.name === 'string' ? route.name : '';
+  const url = ROUTE_PATH_OVERRIDES[routeName] ?? route.path ?? '/';
+  const metaTitle = route.meta.title;
+  const title =
+    (typeof metaTitle === 'string' && metaTitle.trim()) ||
+    document.title.trim() ||
+    routeName ||
+    url;
+  return { title, url };
 }
 
 async function loadWebsiteId() {
@@ -68,9 +91,9 @@ function loadUmami(websiteId: string) {
   if (!existingScript) {
     script.defer = true;
     script.src = ANALYTICS_SCRIPT_PATH;
-    script.dataset.websiteId = websiteId;
     script.dataset.autoTrack = 'false';
-    script.dataset.shareAnalytics = 'umami';
+    script.dataset.siteAnalytics = 'umami';
+    script.dataset.websiteId = websiteId;
   }
 
   scriptLoading = new Promise<boolean>((resolve) => {
@@ -102,21 +125,24 @@ function loadUmami(websiteId: string) {
   return scriptLoading;
 }
 
-async function trackPublicBacktestShareVisit() {
+async function trackRoutePageview(route: AnalyticsRoute) {
   try {
     const websiteId = await loadWebsiteId();
     if (!websiteId || !(await loadUmami(websiteId))) return false;
     const analytics = window.umami;
     if (!analytics) return false;
-    await analytics.track((properties) => ({
-      ...properties,
-      title: SHARE_PAGE_TITLE,
-      url: SHARE_PAGE_PATH,
-    }));
+    const page = resolveAnalyticsPage(route);
+    await analytics.track((properties) => ({ ...properties, ...page }));
     return true;
   } catch {
     return false;
   }
 }
 
-export { trackPublicBacktestShareVisit };
+function setupPageAnalytics(router: Router) {
+  router.afterEach((to, _from, failure) => {
+    if (!failure) void trackRoutePageview(to);
+  });
+}
+
+export { resolveAnalyticsPage, setupPageAnalytics, trackRoutePageview };

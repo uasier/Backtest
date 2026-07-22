@@ -86,28 +86,25 @@ describe('公开回测快照分享契约', () => {
     );
   });
 
-  it('仅对格式有效的分享链接触发不含令牌的访问统计', () => {
+  it('分享页由全站统计统一记录且不发送令牌', () => {
     const page = readSource('index.vue');
-    const analytics = readSource('share-analytics.ts');
+    const analytics = readSource('../../../router/page-analytics.ts');
+    const router = readSource('../../../router/index.ts');
 
-    expect(page).toContain(
-      "import { trackPublicBacktestShareVisit } from './share-analytics';",
+    expect(page).not.toContain('trackPublicBacktestShareVisit');
+    expect(router).toContain(
+      "import { setupPageAnalytics } from './page-analytics';",
     );
-    expect(page).toContain('void trackPublicBacktestShareVisit();');
-    expect(
-      page.indexOf('void trackPublicBacktestShareVisit();'),
-    ).toBeGreaterThan(
-      page.indexOf("loadError.value = '分享链接不完整或格式不正确"),
-    );
-    expect(analytics).toContain("const SHARE_PAGE_PATH = '/backtest/share';");
+    expect(router).toContain('setupPageAnalytics(router);');
+    expect(analytics).toContain("PublicBacktestShare: '/backtest/share'");
+    expect(analytics).toContain("FallbackNotFound: '/404'");
     expect(analytics).toContain(
-      "const ANALYTICS_CONFIG_PATH = '/analytics/share-config.json';",
+      "const ANALYTICS_CONFIG_PATH = '/analytics/site-config.json';",
     );
     expect(analytics).toContain(
       "const ANALYTICS_SCRIPT_PATH = '/analytics/script.js';",
     );
     expect(analytics).toContain("script.dataset.autoTrack = 'false';");
-    expect(analytics).not.toContain('currentToken');
     expect(analytics).not.toContain('route.params');
   });
 

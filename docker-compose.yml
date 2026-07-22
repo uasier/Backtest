@@ -71,7 +71,7 @@ services:
       UMAMI_ADMIN_USERNAME: ${UMAMI_ADMIN_USERNAME:-admin}
       UMAMI_ADMIN_PASSWORD: ${UMAMI_ADMIN_PASSWORD:-change-me-to-a-random-admin-password}
       UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-00000000-0000-4000-8000-000000000001}
-      UMAMI_WEBSITE_NAME: ${UMAMI_WEBSITE_NAME:-Backtest 分享页}
+      UMAMI_WEBSITE_NAME: ${UMAMI_WEBSITE_NAME:-Backtest 全站}
       UMAMI_WEBSITE_DOMAIN: ${UMAMI_WEBSITE_DOMAIN:-localhost}
     volumes:
       - ./scripts/init-umami.mjs:/opt/backtest/scripts/init-umami.mjs:ro

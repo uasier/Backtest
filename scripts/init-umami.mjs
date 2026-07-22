@@ -79,12 +79,25 @@ const websites = await request('/api/websites?pageSize=100', {
 const websiteList = Array.isArray(websites) ? websites : websites?.data;
 if (!Array.isArray(websiteList)) throw new Error('Umami 网站列表响应格式无效');
 
-if (!websiteList.some((website) => website.id === websiteId)) {
+const existingWebsite = websiteList.find((website) => website.id === websiteId);
+if (!existingWebsite) {
   await request('/api/websites', {
     method: 'POST',
     token: session.token,
     body: {
       id: websiteId,
+      name: websiteName,
+      domain: websiteDomain,
+    },
+  });
+} else if (
+  existingWebsite.name !== websiteName ||
+  existingWebsite.domain !== websiteDomain
+) {
+  await request(`/api/websites/${websiteId}`, {
+    method: 'POST',
+    token: session.token,
+    body: {
       name: websiteName,
       domain: websiteDomain,
     },

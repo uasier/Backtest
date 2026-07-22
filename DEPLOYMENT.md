@@ -9,6 +9,7 @@
 ```text
 浏览器 -> frontend/Nginx -> /api/*                         -> backend/Gunicorn -> SQLite 或外部 MySQL
                        |                                         -> Redis 缓存
+                       -> /analytics/site-config.json           -> 运行时站点配置
                        -> /analytics/script.js                  -> Umami
                        -> /analytics/api/send                  -> Umami -> PostgreSQL
 管理员 -> SSH 隧道 -> 127.0.0.1:40002                         -> Umami 控制台
@@ -40,7 +41,7 @@ docker compose up -d
 docker compose ps
 ```
 
-`analytics-init` 是按需运行的一次性工具：首次运行会把 Umami 默认 `admin/umami` 密码替换为 `.env` 中的密码，并用指定 UUID 创建统计站点；后续使用相同配置重复执行不会创建重复站点。它不作为常驻服务运行。
+`analytics-init` 是按需运行的一次性工具：首次运行会把 Umami 默认 `admin/umami` 密码替换为 `.env` 中的密码，并用指定 UUID 创建统计站点；后续运行会幂等同步站点名称和域名，不会创建重复站点。它不作为常驻服务运行。
 
 默认入口：
 
@@ -49,7 +50,7 @@ docker compose ps
 - 后端就绪检查：<http://localhost:40001/ready>
 - Umami 统计后台：<http://localhost:40002>
 
-后端和统计后台端口只绑定宿主机回环地址；外部用户统一从 Nginx 入口访问。Nginx 仅公开 `/analytics/share-config.json`、`/analytics/script.js` 与 `/analytics/api/send` 三个分享页统计端点，不代理 Umami 登录页或管理 API。
+后端和统计后台端口只绑定宿主机回环地址；外部用户统一从 Nginx 入口访问。Nginx 仅公开 `/analytics/site-config.json`、`/analytics/script.js` 与 `/analytics/api/send` 三个全站统计端点，不代理 Umami 登录页或管理 API。
 
 ## 配置
 
@@ -62,8 +63,8 @@ docker compose ps
 | `UMAMI_APP_SECRET` | 示例值 | Umami 认证令牌密钥，应使用独立随机值 |
 | `UMAMI_ADMIN_USERNAME` | `admin` | 初始化器使用的管理员用户名 |
 | `UMAMI_ADMIN_PASSWORD` | 示例值 | 初始化器设置的管理员密码，至少 12 位 |
-| `UMAMI_WEBSITE_ID` | 示例 UUID | 分享页统计站点 ID，不是密钥 |
-| `UMAMI_WEBSITE_NAME` | `Backtest 分享页` | Umami 控制台中的站点名称 |
+| `UMAMI_WEBSITE_ID` | 示例 UUID | 全站统计站点 ID，不是密钥 |
+| `UMAMI_WEBSITE_NAME` | `Backtest 全站` | Umami 控制台中的站点名称 |
 | `UMAMI_WEBSITE_DOMAIN` | `localhost` | 被统计站点的域名或 IP，不含协议和端口 |
 | `DOCKER_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Django 接受的访问主机；域名部署时追加真实域名 |
 | `DATABASE_ENGINE` | `sqlite` | 可选 `sqlite` 或 `mysql` |
@@ -85,9 +86,9 @@ docker compose ps
 docker compose run --rm backend python manage.py migrate --check
 ```
 
-### 分享访问统计
+### 全站访问统计
 
-只有格式有效的公开分享路由会异步加载 Umami。浏览器关闭自动采集，再手动把页面路径固定为 `/backtest/share`，不会发送 URL 中的 UUID、账户信息或回测内容。运行时配置、脚本加载和采集请求失败都会静默降级，不阻塞公开快照业务请求。
+Vue Router 每次成功完成页面导航后都会异步发送 Umami pageview，覆盖登录、账户、行情、回测、设置、系统管理、公开分享和 404 页面。浏览器关闭 Umami 自动采集，由路由钩子手动提供页面路径和标题，避免自动与手动重复计数；查询参数与 hash 不会上报，公开分享 URL 统一归一为 `/backtest/share`，404 统一归一为 `/404`。运行时配置、脚本或采集请求失败都会静默降级，不阻塞路由和业务请求。
 
 服务器部署时，通过 SSH 隧道访问仅监听回环地址的统计后台：
 
@@ -102,7 +103,7 @@ ssh -N -L 40002:127.0.0.1:40002 <服务器用户>@<服务器地址>
 ```bash
 docker compose ps analytics-db analytics
 curl -fsS http://127.0.0.1:40002/api/heartbeat
-curl -fsS http://127.0.0.1:40000/analytics/share-config.json
+curl -fsS http://127.0.0.1:40000/analytics/site-config.json
 curl -fsS http://127.0.0.1:40000/analytics/script.js >/dev/null
 ```
 
@@ -155,7 +156,7 @@ docker compose logs --tail=200 analytics-db analytics
 curl -fsS http://127.0.0.1:40001/health
 curl -fsS http://127.0.0.1:40001/ready
 curl -fsS http://127.0.0.1:40000/
-curl -fsS http://127.0.0.1:40000/analytics/share-config.json
+curl -fsS http://127.0.0.1:40000/analytics/site-config.json
 curl -fsS http://127.0.0.1:40000/analytics/script.js >/dev/null
 curl -i http://127.0.0.1:40000/api/auth/setup-status/
 ```

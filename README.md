@@ -68,7 +68,7 @@ docker compose up -d
 - Web：<http://localhost:40000>
 - 后端健康检查：<http://localhost:40001/health>
 - 后端就绪检查：<http://localhost:40001/ready>
-- 分享访问统计后台：<http://localhost:40002>
+- 全站访问统计后台：<http://localhost:40002>
 
 首次打开 Web 页面时，如果数据库中还没有用户，系统会自动进入首管理员创建向导。普通用户注册后默认为待审批状态，需要管理员在“系统管理 → 用户管理”中批准。
 
@@ -219,8 +219,8 @@ flowchart LR
 | `UMAMI_APP_SECRET` | 示例占位值 | Umami 认证令牌密钥，生产环境必须替换 |
 | `UMAMI_ADMIN_USERNAME` | `admin` | Umami 管理员用户名 |
 | `UMAMI_ADMIN_PASSWORD` | 示例占位值 | 初始化器设置并复核的管理员密码，至少 12 位 |
-| `UMAMI_WEBSITE_ID` | 示例 UUID | 分享页统计站点 ID，不是密钥，每套部署可单独生成 |
-| `UMAMI_WEBSITE_NAME` | `Backtest 分享页` | Umami 中显示的统计站点名称 |
+| `UMAMI_WEBSITE_ID` | 示例 UUID | 全站统计站点 ID，不是密钥，每套部署可单独生成 |
+| `UMAMI_WEBSITE_NAME` | `Backtest 全站` | Umami 中显示的统计站点名称 |
 | `UMAMI_WEBSITE_DOMAIN` | `localhost` | Umami 站点域名，不含协议和端口 |
 | `DATABASE_ENGINE` | `sqlite` | 可选 `sqlite` 或 `mysql` |
 | `SQLITE_NAME` | `backend/data/grid_backtest.sqlite3` | SQLite 数据库路径 |
@@ -263,7 +263,7 @@ Docker Compose 配置：
 docker compose -p grid-backtest config --quiet
 ```
 
-分享页统计使用固定页面标识 `/backtest/share`，不会把 URL 中的分享 UUID 发送给 Umami。统计脚本和服务均按失败开放设计；统计容器暂时不可用时，公开快照及其业务接口仍可正常使用。查看统计、远程访问、备份和恢复方法见 [Docker Compose 部署说明](./DEPLOYMENT.md)。
+所有成功的前端页面导航都会记录到 Umami；普通页面只发送不含查询参数和 hash 的路由路径，分享页固定使用 `/backtest/share`，不会发送 URL 中的分享 UUID。统计脚本和服务均按失败开放设计；统计容器暂时不可用时，主站页面和业务接口仍可正常使用。查看统计、远程访问、备份和恢复方法见 [Docker Compose 部署说明](./DEPLOYMENT.md)。
 
 ## 升级现有部署
 

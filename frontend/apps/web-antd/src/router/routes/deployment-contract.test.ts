@@ -73,21 +73,25 @@ describe('docker 部署契约', () => {
     expect(initializer).toContain("const DEFAULT_ADMIN_PASSWORD = 'umami';");
     expect(initializer).toContain("await request('/api/me/password'");
     expect(initializer).toContain("await request('/api/websites'");
+    expect(initializer).toMatch(
+      /await request\(`\/api\/websites\/\$\{websiteId\}`/,
+    );
     expect(initializer).toContain('id: websiteId');
     expect(initializer).not.toContain('console.log(adminPassword');
   });
 
-  it('公开入口只同源代理 Umami 分享页采集端点', () => {
+  it('公开入口只同源代理 Umami 全站采集端点', () => {
     const compose = readProjectFile('../../../../../../docker-compose.yml');
     const nginx = readProjectFile('../../../../../nginx.docker.conf');
 
     expect(compose).toContain('NGINX_ENVSUBST_FILTER: ^UMAMI_WEBSITE_ID$');
     expect(nginx).toContain('resolver 127.0.0.11');
-    expect(nginx).toContain('location = /analytics/share-config.json');
+    expect(nginx).toContain('location = /analytics/site-config.json');
     expect(nginx).toContain('location = /analytics/script.js');
     expect(nginx).toContain('location = /analytics/api/send');
     expect(nginx).toContain('proxy_pass $analytics_upstream/api/send;');
     expect(nginx).toContain('proxy_set_header User-Agent $http_user_agent;');
+    expect(nginx).not.toContain('/analytics/share-config.json');
     expect(nginx).not.toContain('location /analytics/');
   });
 
