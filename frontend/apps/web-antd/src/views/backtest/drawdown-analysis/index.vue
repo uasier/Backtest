@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import type { TableColumnsType } from 'ant-design-vue';
+
 import type {
+  DrawdownAnalysisBuyPoint,
   DrawdownAnalysisCoverage,
   DrawdownAnalysisRequest,
   DrawdownAnalysisResult,
@@ -44,6 +47,11 @@ import {
 } from '../components/market-data-preparation';
 import MarketDataStatus from '../components/market-data-status.vue';
 import DrawdownAnalysisCharts from './drawdown-analysis-charts.vue';
+import {
+  compareBoolean,
+  compareNullableNumber,
+  compareNumber,
+} from './drawdown-analysis-table-sorters';
 
 defineOptions({ name: 'DrawdownAnalysis' });
 
@@ -82,16 +90,70 @@ const dailyColumns = [
   { key: 'max_drawdown_to_date', title: '截至当日最大回撤', width: 150 },
   { key: 'is_buy_point', title: '候选买点', width: 110 },
 ];
-const buyPointColumns = [
-  { key: 'time', title: '候选日期', width: 130 },
-  { key: 'buy_price', title: '买点收盘价', width: 120 },
-  { key: 'peak_close', title: '历史最高收盘', width: 130 },
-  { key: 'drawdown', title: '触发回撤', width: 110 },
-  { key: 'target_price', title: '目标价格', width: 110 },
-  { key: 'target_time', title: '首次达标日期', width: 140 },
-  { key: 'target_close', title: '达标收盘价', width: 120 },
-  { key: 'trading_days_to_target', title: '所需交易日', width: 120 },
-  { key: 'target_reached', title: '结果', width: 100 },
+const buyPointColumns: TableColumnsType<DrawdownAnalysisBuyPoint> = [
+  {
+    key: 'time',
+    sorter: (left, right) => compareNumber(left.time, right.time),
+    title: '候选日期',
+    width: 130,
+  },
+  {
+    key: 'buy_price',
+    sorter: (left, right) => compareNumber(left.buy_price, right.buy_price),
+    title: '买点收盘价',
+    width: 120,
+  },
+  {
+    key: 'peak_close',
+    sorter: (left, right) => compareNumber(left.peak_close, right.peak_close),
+    title: '历史最高收盘',
+    width: 130,
+  },
+  {
+    key: 'drawdown',
+    sorter: (left, right) => compareNumber(left.drawdown, right.drawdown),
+    title: '触发回撤',
+    width: 110,
+  },
+  {
+    key: 'target_price',
+    sorter: (left, right) =>
+      compareNumber(left.target_price, right.target_price),
+    title: '目标价格',
+    width: 110,
+  },
+  {
+    key: 'target_time',
+    sorter: (left, right, order) =>
+      compareNullableNumber(left.target_time, right.target_time, order),
+    title: '首次达标日期',
+    width: 140,
+  },
+  {
+    key: 'target_close',
+    sorter: (left, right, order) =>
+      compareNullableNumber(left.target_close, right.target_close, order),
+    title: '达标收盘价',
+    width: 120,
+  },
+  {
+    key: 'trading_days_to_target',
+    sorter: (left, right, order) =>
+      compareNullableNumber(
+        left.trading_days_to_target,
+        right.trading_days_to_target,
+        order,
+      ),
+    title: '所需交易日',
+    width: 120,
+  },
+  {
+    key: 'target_reached',
+    sorter: (left, right) =>
+      compareBoolean(left.target_reached, right.target_reached),
+    title: '结果',
+    width: 100,
+  },
 ];
 
 const symbolValid = computed(() => /^\d{6}$/.test(form.symbol.trim()));

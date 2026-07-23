@@ -18,6 +18,7 @@ describe('回撤收益分析页面契约', () => {
     );
     const page = readSource('index.vue');
     const charts = readSource('drawdown-analysis-charts.vue');
+    const tableSorters = readSource('drawdown-analysis-table-sorters.ts');
     const permissions = readSource(
       '../../../../../../../backend/apps/permissions/builtin_permission_data/drawdown_analysis.py',
     );
@@ -53,6 +54,10 @@ describe('回撤收益分析页面契约', () => {
     expect(charts).toContain('createPriceLine');
     expect(charts).toContain('createSeriesMarkers');
     expect(charts).toContain('HistogramSeries');
+    expect(page.match(/sorter:/g)).toHaveLength(9);
+    expect(page).toContain('compareNullableNumber');
+    expect(page).toContain('compareBoolean');
+    expect(tableSorters).toContain("sortOrder === 'descend'");
   });
 
   it('复用行情组件并覆盖亮色和暗色主题', () => {
