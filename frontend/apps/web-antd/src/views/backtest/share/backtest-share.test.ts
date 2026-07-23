@@ -125,6 +125,24 @@ describe('公开回测快照展示映射', () => {
     });
   });
 
+  it('固定金额分享与固定数量互斥展示', () => {
+    const amountShare = shareFixture('daily_drop');
+    const amountParameters = amountShare.parameters as {
+      amount_per_add?: number;
+      quantity_per_add?: number;
+    };
+    delete amountParameters.quantity_per_add;
+    amountParameters.amount_per_add = 20_000;
+
+    const fields = strategyParameterFields(amountShare);
+
+    expect(fields).toContainEqual({
+      label: '每次加仓金额',
+      value: '¥20,000.00',
+    });
+    expect(fields.some((field) => field.label === '每次加仓数量')).toBe(false);
+  });
+
   it('执行摘要不再展示旧资金指标并保留策略特有统计', () => {
     const grid = strategyExecutionFields(shareFixture('grid'));
     const dip = strategyExecutionFields(shareFixture('daily_drop'));

@@ -1,5 +1,9 @@
 import type { BacktestShareCreated } from './backtest-share';
-import type { DipBuyBacktestResult } from './dip-buy-backtest';
+import type {
+  AddSizingRequest,
+  DipBuyBacktestResult,
+  DownAddSizingDefaults,
+} from './dip-buy-backtest';
 import type {
   BacktestKlineSnapshot,
   KlineCoverage,
@@ -9,13 +13,12 @@ import type { TradingFeeValues } from './trading-fees';
 
 import { requestClient } from '#/api/request';
 
-export interface DrawdownBuyBacktestDefaults extends TradingFeeValues {
+export interface DrawdownBuyBacktestDefaults
+  extends DownAddSizingDefaults, TradingFeeValues {
   /** 默认的累计回撤买入档位比例。 */
   drawdown_threshold: number;
   /** 默认回测初始现金。 */
   initial_cash: number;
-  /** 每个回撤档位的默认买入数量。 */
-  quantity_per_add: number;
   /** 回撤档位买入策略的固定标识。 */
   strategy_type: 'drawdown';
   /** 默认的整体持仓净收益清仓比例。 */
@@ -45,15 +48,13 @@ export interface DrawdownBuyBacktestCoverage {
   trading_fee_source: 'system' | 'user';
 }
 
-export interface DrawdownBuyBacktestRequest {
+export interface DrawdownBuyBacktestRequestBase {
   /** 每次累计回撤买入档位，例如 0.02 表示 2%。 */
   drawdown_threshold: number;
   /** 回测结束日期，格式 YYYY-MM-DD。 */
   end: string;
   /** 回测初始现金。 */
   initial_cash: number;
-  /** 每个回撤档位买入数量，必须是 100 的倍数。 */
-  quantity_per_add: number;
   /** 回测开始日期，格式 YYYY-MM-DD。 */
   start: string;
   /** 六位沪深证券代码。 */
@@ -61,6 +62,9 @@ export interface DrawdownBuyBacktestRequest {
   /** 整体持仓预计净收益清仓比例。 */
   take_profit_threshold: number;
 }
+
+export type DrawdownBuyBacktestRequest = AddSizingRequest &
+  DrawdownBuyBacktestRequestBase;
 
 /** 回撤策略复用下跌档位引擎的完整结果结构。 */
 export type DrawdownBuyBacktestResult = DipBuyBacktestResult;

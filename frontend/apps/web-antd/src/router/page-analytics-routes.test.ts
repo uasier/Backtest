@@ -56,6 +56,7 @@ describe('全站统计路由覆盖', () => {
       'AccountProfile',
       'AccountSecurity',
       'DipBuyBacktest',
+      'DrawdownAnalysis',
       'DrawdownBuyBacktest',
       'FallbackNotFound',
       'GridBacktest',

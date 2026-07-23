@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type {
+  AddSizingMode,
+  AddSizingRequest,
   DipBuyBacktestCoverage,
   DipBuyBacktestRequest,
   DipBuyBacktestResult,
@@ -30,6 +32,8 @@ import {
   Input,
   InputNumber,
   message,
+  RadioButton,
+  RadioGroup,
   Row,
   Space,
   Statistic,
@@ -77,6 +81,8 @@ const props = withDefaults(
 );
 
 interface DipBuyBacktestForm {
+  addSizingMode: AddSizingMode;
+  amountPerAdd: number;
   commissionPercent: number;
   dropPercent: number;
   drawdownPercent: number;
@@ -141,6 +147,8 @@ const lastRunPayload = ref<
   | PositionLossBacktestRequest
 >(null);
 const form = reactive<DipBuyBacktestForm>({
+  addSizingMode: 'quantity',
+  amountPerAdd: 10_000,
   commissionPercent: 0.03,
   dropPercent: 3,
   drawdownPercent: 2,
@@ -222,6 +230,8 @@ function applyCoverageDefaults(
   }
   form.takeProfitPercent = data.defaults.take_profit_threshold * 100;
   form.quantityPerAdd = data.defaults.quantity_per_add;
+  form.amountPerAdd = data.defaults.amount_per_add;
+  form.addSizingMode = data.defaults.add_sizing_mode;
   form.initialCash = data.defaults.initial_cash;
   applyTradingFees(data.defaults);
 }
@@ -353,16 +363,27 @@ function validateForm() {
   if (!(form.takeProfitPercent > 0 && form.takeProfitPercent <= 200))
     return '整体浮盈阈值必须大于 0% 且不超过 200%';
   if (!(form.initialCash > 0)) return '初始资金必须大于 0';
-  if (form.quantityPerAdd < 100 || form.quantityPerAdd % 100)
+  if (
+    form.addSizingMode === 'quantity' &&
+    (form.quantityPerAdd < 100 || form.quantityPerAdd % 100)
+  )
     return '每次加仓数量必须是 100 的正整数倍';
+  if (form.addSizingMode === 'amount' && !(form.amountPerAdd > 0))
+    return '每次加仓金额必须大于 0';
   return '';
+}
+
+function addSizingPayload(): AddSizingRequest {
+  return form.addSizingMode === 'amount'
+    ? { amount_per_add: form.amountPerAdd }
+    : { quantity_per_add: form.quantityPerAdd };
 }
 
 function commonRequestPayload() {
   return {
+    ...addSizingPayload(),
     end: form.end,
     initial_cash: form.initialCash,
-    quantity_per_add: form.quantityPerAdd,
     start: form.start,
     symbol: form.symbol,
     take_profit_threshold: form.takeProfitPercent / 100,
@@ -664,6 +685,25 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
             </Col>
             <Col :xs="24" :md="12" :xl="6">
               <FormItem
+                label="每次加仓方式"
+                extra="固定金额与固定数量互斥，只会提交当前选择的一项"
+              >
+                <RadioGroup
+                  v-model:value="form.addSizingMode"
+                  button-style="solid"
+                >
+                  <RadioButton value="quantity">固定数量</RadioButton>
+                  <RadioButton value="amount">固定金额</RadioButton>
+                </RadioGroup>
+              </FormItem>
+            </Col>
+            <Col
+              v-if="form.addSizingMode === 'quantity'"
+              :xs="24"
+              :md="12"
+              :xl="6"
+            >
+              <FormItem
                 label="每次加仓数量（100 的倍数）"
                 :extra="
                   props.strategyType === 'position_loss'
@@ -677,6 +717,24 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
                   :min="100"
                   :precision="0"
                   :step="100"
+                />
+              </FormItem>
+            </Col>
+            <Col v-else :xs="24" :md="12" :xl="6">
+              <FormItem
+                :label="
+                  props.strategyType === 'position_loss'
+                    ? '基础建仓/每次加仓金额（元）'
+                    : '每次加仓金额（元）'
+                "
+                extra="按下一交易日含滑点买入价向下换算为 100 股/份的整数倍，佣金另计"
+              >
+                <InputNumber
+                  v-model:value="form.amountPerAdd"
+                  class="w-full"
+                  :min="0.01"
+                  :precision="2"
+                  :step="10_000"
                 />
               </FormItem>
             </Col>
@@ -900,6 +958,16 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
 
         <Card class="strategy-panel" :bordered="false" title="执行摘要">
           <div class="grid grid-cols-2 gap-4 md:grid-cols-4 xl:grid-cols-6">
+            <div>
+              <div class="summary-label">加仓方式</div>
+              <div class="summary-value">
+                {{
+                  result.add_sizing_mode === 'amount'
+                    ? `固定金额 ¥${formatMoney(result.amount_per_add || 0)}`
+                    : `固定数量 ${result.quantity_per_add || 0} 股/份`
+                }}
+              </div>
+            </div>
             <div>
               <div class="summary-label">
                 {{ addSignalLabel(result.strategy_type) }}

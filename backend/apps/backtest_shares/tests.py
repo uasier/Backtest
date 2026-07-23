@@ -190,6 +190,26 @@ class BacktestShareApiTests(TestCase):
         self.assertIn("quantity_per_grid", invalid.data)
         self.assertEqual(BacktestShare.objects.count(), 0)
 
+    def test_amount_sizing_share_only_saves_amount_field(self):
+        payload = self.dip_payload()
+        payload.pop("quantity_per_add")
+        payload["amount_per_add"] = "20000"
+        with patch.object(
+            DipBuyBacktestShareCreateView,
+            "execute_service",
+            return_value=sample_result(strategy_type="daily_drop"),
+        ):
+            response = self.client.post(
+                "/api/dip-buy-backtests/shares/",
+                payload,
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 201)
+        share = BacktestShare.objects.get(token=response.data["token"])
+        self.assertEqual(share.parameter_snapshot["amount_per_add"], 20_000)
+        self.assertNotIn("quantity_per_add", share.parameter_snapshot)
+
     def test_public_detail_is_anonymous_read_only_and_excludes_creator(self):
         share = BacktestShare.objects.create(
             creator=self.user,

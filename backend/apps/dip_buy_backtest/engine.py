@@ -27,12 +27,13 @@ class DipBuyBacktestConfig:
     drawdown_threshold: Decimal
     position_loss_threshold: Decimal
     take_profit_threshold: Decimal
-    quantity_per_add: int
+    quantity_per_add: int | None
     initial_cash: Decimal
     commission_rate: Decimal
     min_commission: Decimal
     stamp_duty_rate: Decimal
     slippage_rate: Decimal
+    amount_per_add: Decimal | None = None
 
 
 def _decimal(value: object, field: str) -> Decimal:
@@ -82,8 +83,16 @@ def _validate_config(config: DipBuyBacktestConfig) -> None:
         raise DipBuyBacktestError("持仓亏损阈值必须大于 0 且不超过 50%")
     if not ZERO < config.take_profit_threshold <= Decimal("2"):
         raise DipBuyBacktestError("浮盈清仓阈值必须大于 0 且不超过 200%")
-    if config.quantity_per_add < 100 or config.quantity_per_add % 100:
+    quantity_mode = config.quantity_per_add is not None
+    amount_mode = config.amount_per_add is not None
+    if quantity_mode == amount_mode:
+        raise DipBuyBacktestError("每次加仓数量与每次加仓金额必须且只能设置一个")
+    if quantity_mode and (
+        config.quantity_per_add < 100 or config.quantity_per_add % 100
+    ):
         raise DipBuyBacktestError("每次加仓数量必须是 100 的正整数倍")
+    if amount_mode and config.amount_per_add <= ZERO:
+        raise DipBuyBacktestError("每次加仓金额必须大于 0")
     if config.initial_cash <= ZERO:
         raise DipBuyBacktestError("初始资金必须大于 0")
     for name, value in (
@@ -168,6 +177,13 @@ def run_dip_buy_backtest(
         floating_return = net_value / position_cost - ONE if position_cost > ZERO else ZERO
         return net_value, floating_return, exit_fee
 
+    def add_quantity(execution_price: Decimal) -> int:
+        if config.quantity_per_add is not None:
+            return config.quantity_per_add
+        if config.amount_per_add is None:
+            return 0
+        return int(config.amount_per_add // (execution_price * 100)) * 100
+
     def append_trade(
         *,
         bar: dict,
@@ -208,18 +224,21 @@ def run_dip_buy_backtest(
         nonlocal position_cost
         nonlocal total_fees, transaction_count, turnover_notional
         execution_price = bar["open"] * (ONE + config.slippage_rate)
-        notional = execution_price * config.quantity_per_add
+        quantity = add_quantity(execution_price)
+        if quantity < 100:
+            return False
+        notional = execution_price * quantity
         commission_fee = commission(notional)
         total_cost = notional + commission_fee
         if total_cost > cash:
             return False
         cash -= total_cost
-        position += config.quantity_per_add
+        position += quantity
         position_cost += total_cost
         capital_turnover_tracker.record_buy(
             timestamp=bar["time"],
             notional=notional,
-            quantity=config.quantity_per_add,
+            quantity=quantity,
         )
         transaction_count += 1
         if signal["reason"] == "initial_position":
@@ -235,7 +254,7 @@ def run_dip_buy_backtest(
             side="buy",
             reason=signal["reason"],
             execution_price=execution_price,
-            quantity=config.quantity_per_add,
+            quantity=quantity,
             notional=notional,
             commission_fee=commission_fee,
             stamp_duty=ZERO,
@@ -292,7 +311,13 @@ def run_dip_buy_backtest(
         }
         if not execute_add(first_bar, initial_signal):
             execution_price = first_bar["open"] * (ONE + config.slippage_rate)
-            required = execution_price * config.quantity_per_add
+            quantity = add_quantity(execution_price)
+            if quantity < 100:
+                raise DipBuyBacktestError(
+                    f"每次加仓金额不足以按当前价格买入 100 股/份，"
+                    f"至少需要成交金额 {execution_price * 100:.2f}"
+                )
+            required = execution_price * quantity
             required += commission(required)
             raise DipBuyBacktestError(f"初始资金不足以建立持仓，至少需要 {required:.2f}")
 
@@ -396,6 +421,11 @@ def run_dip_buy_backtest(
     )
     return {
         "strategy_type": config.strategy_type,
+        "add_sizing_mode": "quantity" if config.quantity_per_add is not None else "amount",
+        "quantity_per_add": config.quantity_per_add,
+        "amount_per_add": (
+            _number(config.amount_per_add) if config.amount_per_add is not None else None
+        ),
         "drawdown_threshold": _number(config.drawdown_threshold),
         "position_loss_threshold": _number(config.position_loss_threshold),
         "equity_curve": equity_curve,

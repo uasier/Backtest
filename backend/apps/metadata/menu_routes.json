@@ -55,12 +55,23 @@
     }
   },
   {
+    "name": "DrawdownAnalysis",
+    "path": "/backtest/drawdown-analysis",
+    "component": "backtest/drawdown-analysis/index",
+    "meta": {
+      "icon": "lucide:chart-no-axes-column-increasing",
+      "order": 6,
+      "permissionCode": "backtest:drawdown-analysis:view",
+      "title": "回撤收益分析"
+    }
+  },
+  {
     "name": "TradingFeeSettings",
     "path": "/settings/trading-fees",
     "component": "settings/trading-fees/index",
     "meta": {
       "icon": "lucide:receipt-text",
-      "order": 6,
+      "order": 7,
       "permissionCode": "account:trading-fee:view",
       "title": "交易费用设置"
     }
@@ -71,7 +82,7 @@
     "redirect": "/system/users",
     "meta": {
       "icon": "lucide:settings",
-      "order": 7,
+      "order": 8,
       "permissionCode": [
         "system:admin",
         "system:user:list",

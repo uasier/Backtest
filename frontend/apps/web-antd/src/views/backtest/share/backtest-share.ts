@@ -87,6 +87,26 @@ export function strategyParameterFields(
       value: formatPercent(share.parameters.position_loss_threshold),
     };
   }
+  const amountPerAdd =
+    'amount_per_add' in share.parameters
+      ? share.parameters.amount_per_add
+      : undefined;
+  const addSizing =
+    typeof amountPerAdd === 'number'
+      ? {
+          label:
+            share.strategy === 'position_loss'
+              ? '基础建仓/加仓金额'
+              : '每次加仓金额',
+          value: `¥${formatMoney(amountPerAdd)}`,
+        }
+      : {
+          label:
+            share.strategy === 'position_loss'
+              ? '基础建仓/加仓数量'
+              : '每次加仓数量',
+          value: `${share.parameters.quantity_per_add} 股/份`,
+        };
   return [
     ...common,
     threshold,
@@ -97,13 +117,7 @@ export function strategyParameterFields(
           : '整体浮盈清仓阈值',
       value: formatPercent(share.parameters.take_profit_threshold),
     },
-    {
-      label:
-        share.strategy === 'position_loss'
-          ? '基础建仓/加仓数量'
-          : '每次加仓数量',
-      value: `${share.parameters.quantity_per_add} 股/份`,
-    },
+    addSizing,
   ];
 }
 

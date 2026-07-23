@@ -1,6 +1,6 @@
 # 网格回测后端
 
-Django 4.2 + DRF 后端，提供本地账号密码认证、SimpleJWT、RBAC、用户级交易费用、沪深行情提取、Parquet K 线查询、固定价格网格、跌幅加仓、持仓亏损分档加仓与回撤买入回测、动态菜单、缓存与结构化日志。
+Django 4.2 + DRF 后端，提供本地账号密码认证、SimpleJWT、RBAC、用户级交易费用、沪深行情提取、Parquet K 线查询、固定价格网格、三类分档加仓、回撤收益交易日分析、动态菜单、缓存与结构化日志。
 
 ## 目录职责
 
@@ -13,6 +13,7 @@ backend/
 ├── apps/market_data/  五年行情任务、下载校验、多周期聚合与范围查询
 ├── apps/grid_backtest/ 只读快照适配与固定价格网格回测引擎
 ├── apps/dip_buy_backtest/ 只读日线适配与三类分档加仓回测引擎
+├── apps/drawdown_analysis/ 逐日回撤与目标收益交易日分析
 ├── apps/trading_fees/  用户级交易费用、默认值与当前用户接口
 ├── apps/common/       日志、异常、缓存与 trace
 ├── data/              默认 SQLite 与 market_data 行情快照
@@ -46,6 +47,7 @@ uv run python manage.py runserver 0.0.0.0:40001
 | 跌幅加仓回测 | `/api/dip-buy-backtests/market-data/*`、`/api/dip-buy-backtests/coverage/{symbol}/`、`/api/dip-buy-backtests/run/` |
 | 持仓亏损加仓回测 | `/api/position-loss-backtests/market-data/*`、`/api/position-loss-backtests/coverage/{symbol}/`、`/api/position-loss-backtests/run/` |
 | 回撤买入回测 | `/api/drawdown-buy-backtests/market-data/*`、`/api/drawdown-buy-backtests/coverage/{symbol}/`、`/api/drawdown-buy-backtests/run/` |
+| 回撤收益分析 | `/api/drawdown-analyses/market-data/*`、`/api/drawdown-analyses/coverage/{symbol}/`、`/api/drawdown-analyses/run/` |
 | 公开回测快照 | 四个策略各自的 `/shares/` 创建路径、`/api/public/backtest-shares/{token}/` 匿名读取路径 |
 | 当前用户交易费用 | `GET/PUT /api/trading-fees/me/` |
 | 菜单与权限码 | `/api/menu/all`、`/api/auth/access-codes/` |
@@ -86,9 +88,17 @@ uv run python manage.py runserver 0.0.0.0:40001
 
 纯计算引擎支持三个由独立接口固定选择的模式：“跌幅加仓”按当日收盘相对前收跌幅生成信号；“持仓亏损加仓”首日开盘建仓，再按整体净持仓亏损的连续档位生成信号；“回撤买入”维护本轮最高收盘价，并在累计回撤依次达到一个或多个配置档位时逐次生成买入信号，创出新高或清仓后重置档位。三个模式都以“预计净清仓额相对持仓总成本的收益率”生成全量清仓信号。预计净清仓额包含卖出滑点、佣金和印花税，买入成本包含佣金。除首日建仓外，信号统一在下一交易日开盘成交；清仓优先，清仓后允许开启新周期，现金不足的后续加仓会被跳过。区间末信号不回填成交，并通过 `pending_signal`、统计和警告明确返回。
 
+三类策略的请求必须在 `quantity_per_add` 与 `amount_per_add` 中二选一。数量模式继续要求 100 的正整数倍；金额模式按下一交易日含滑点买入价计算 `floor(amount / price / 100) × 100`，保证实际数量为整手。固定金额只约束证券成交额，佣金在预算之外另计；金额不足一手时普通加仓记为未执行，持仓亏损策略首次建仓则返回明确错误。结果和公开分享都会返回或展示实际选择的加仓方式。
+
 算法单次线性扫描日线，时间复杂度为 `O(n+t)`，净值曲线空间复杂度为 `O(n)`，资金批次空间复杂度为 `O(t)`，其中 `t` 为成交数；日线和成交详情均限制为最多 2000 条。返回值包含净值、持仓、每个权益点的净持仓盈亏比例、回撤买入的基准价与当前价格回撤、费用、已实现/未实现盈亏、信号/成交/清仓周期统计和成交明细。三个模式继续用含买入费的 `position_cost` 计算持仓净盈亏，同时通过 `apps.common.backtest_metrics` 按逐笔成交计算资金周转值和资金收益率。
 
 网格及三个分档加仓策略的资金周转公式固定为：`capital_turnover_value = sum(buy_notional × inclusive_holding_days) / inclusive_backtest_days`、`capital_return = (final_value - initial_cash) / capital_turnover_value`。买入成交额不含佣金，买卖日均计入，同日买卖计一天，部分卖出按 FIFO 归属，期末未卖批次计至回测结束日。没有买入时两项指标均返回零。该跟踪只在既有成交路径上进行，不增加数据库读取或接口调用。
+
+## 回撤收益分析实现
+
+`apps.drawdown_analysis` 使用独立的行情准备、状态、coverage 与 run 路径以及 `backtest:drawdown-analysis:view/run` 权限，不共享其他页面的业务接口。分析固定读取日线：正向扫描维护运行最高收盘价，逐日返回当前回撤和截至当日最大回撤；当前回撤达到阈值的每一天都是独立候选买点。
+
+每个候选买点以当日收盘价为分析基准，从下一交易日起查找首次收盘达到目标收益的日期。引擎使用区间最大值树完成首次命中查询，总时间复杂度为 `O(n log n)`、空间复杂度为 `O(n)`，避免逐点向后扫描的 `O(n²)`。未达标点返回空目标日期、空达标交易日和区间内已观察交易日；摘要返回候选数、达标率以及平均、中位、最短和最长达标交易日。该页面不模拟实际成交、资金、仓位或费用，未复权影响随响应明确提示。
 
 ## 公开回测快照实现
 

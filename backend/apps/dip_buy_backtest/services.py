@@ -72,7 +72,9 @@ def _down_add_backtest_coverage(symbol: str, *, strategy_type: str, user=None) -
             "strategy_type": strategy_type,
             **strategy_defaults,
             "take_profit_threshold": 0.05,
+            "add_sizing_mode": "quantity",
             "quantity_per_add": 100,
+            "amount_per_add": round(latest_close * 100, 2),
             "initial_cash": round(max(100_000, highest_close * 100 * 10 * 1.1), 2),
             **trading_fees,
         },
@@ -121,12 +123,13 @@ def _execute_down_add_backtest(params: dict, *, strategy_type: str, user=None) -
             drawdown_threshold=params["drawdown_threshold"],
             position_loss_threshold=params["position_loss_threshold"],
             take_profit_threshold=params["take_profit_threshold"],
-            quantity_per_add=params["quantity_per_add"],
+            quantity_per_add=params.get("quantity_per_add"),
             initial_cash=params["initial_cash"],
             commission_rate=trading_fees["commission_rate"],
             min_commission=trading_fees["min_commission"],
             stamp_duty_rate=trading_fees["stamp_duty_rate"],
             slippage_rate=trading_fees["slippage_rate"],
+            amount_per_add=params.get("amount_per_add"),
         ),
     )
     position_loss_strategy = strategy_type == POSITION_LOSS_STRATEGY
@@ -145,7 +148,9 @@ def _execute_down_add_backtest(params: dict, *, strategy_type: str, user=None) -
         "本次费用由当前账号交易费用设置统一提供，仅用于回测，不代表券商实际结算结果。",
     ]
     if result["metrics"]["skipped_add_count"]:
-        warnings.append("部分加仓信号因现金不足被跳过，请检查初始资金和每次加仓数量。")
+        warnings.append(
+            "部分加仓信号因现金不足或固定金额不足以买入一手而被跳过，请检查资金与加仓方式。"
+        )
     if result["pending_signal"]:
         signal_name = "清仓" if result["pending_signal"] == "liquidate" else "加仓"
         warnings.append(f"最后一个交易日产生{signal_name}信号，但区间内没有下一交易日可执行。")

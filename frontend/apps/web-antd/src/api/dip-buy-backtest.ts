@@ -10,10 +10,30 @@ import { requestClient } from '#/api/request';
 
 export type DipBuyStrategyType = 'daily_drop' | 'drawdown' | 'position_loss';
 
-export interface DipBuyBacktestDefaults extends TradingFeeValues {
+export type AddSizingMode = 'amount' | 'quantity';
+
+export type AddSizingRequest =
+  | {
+      /** 每次加仓的证券成交金额，按实际价格向下换算为整手。 */
+      amount_per_add: number;
+      quantity_per_add?: never;
+    }
+  | {
+      amount_per_add?: never;
+      /** 每次加仓数量，必须是 100 的倍数。 */
+      quantity_per_add: number;
+    };
+
+export interface DownAddSizingDefaults {
+  add_sizing_mode: AddSizingMode;
+  amount_per_add: number;
+  quantity_per_add: number;
+}
+
+export interface DipBuyBacktestDefaults
+  extends DownAddSizingDefaults, TradingFeeValues {
   drop_threshold: number;
   initial_cash: number;
-  quantity_per_add: number;
   strategy_type: 'daily_drop';
   take_profit_threshold: number;
 }
@@ -31,15 +51,17 @@ export interface DipBuyBacktestCoverage {
   trading_fee_source: 'system' | 'user';
 }
 
-export interface DipBuyBacktestRequest {
+export interface DipBuyBacktestRequestBase {
   drop_threshold: number;
   end: string;
   initial_cash: number;
-  quantity_per_add: number;
   start: string;
   symbol: string;
   take_profit_threshold: number;
 }
+
+export type DipBuyBacktestRequest = AddSizingRequest &
+  DipBuyBacktestRequestBase;
 
 export interface DipBuyBacktestMetrics {
   add_signal_count: number;
@@ -122,6 +144,8 @@ export interface DipBuyBacktestTrade {
 }
 
 export interface DipBuyBacktestResult {
+  add_sizing_mode: AddSizingMode;
+  amount_per_add: null | number;
   bar_count: number;
   data_adjustment: string;
   /** 每个累计回撤买入档位的比例。 */
@@ -136,6 +160,7 @@ export interface DipBuyBacktestResult {
   name: string;
   pending_signal: 'add' | 'liquidate' | null;
   position_loss_threshold: number;
+  quantity_per_add: null | number;
   start: string;
   strategy_type: DipBuyStrategyType;
   symbol: string;

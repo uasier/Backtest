@@ -153,6 +153,22 @@ class PermissionServiceTests(TestCase):
                 {"backtest:drawdown-buy:view", "backtest:drawdown-buy:run"},
             )
 
+    def test_drawdown_analysis_permissions_are_default_for_member_and_admin(self):
+        for role_code in (services.ROLE_MEMBER, services.ROLE_ADMIN):
+            role = PermissionRole.objects.get(code=role_code)
+            self.assertEqual(
+                set(
+                    RolePermission.objects.filter(
+                        role=role,
+                        permission__code__startswith="backtest:drawdown-analysis:",
+                    ).values_list("permission__code", flat=True)
+                ),
+                {
+                    "backtest:drawdown-analysis:view",
+                    "backtest:drawdown-analysis:run",
+                },
+            )
+
     def test_trading_fee_permissions_are_default_for_member_and_admin(self):
         for role_code in (services.ROLE_MEMBER, services.ROLE_ADMIN):
             role = PermissionRole.objects.get(code=role_code)
