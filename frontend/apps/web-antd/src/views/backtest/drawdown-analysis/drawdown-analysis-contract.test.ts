@@ -17,6 +17,7 @@ describe('回撤收益分析页面契约', () => {
       '../../../../../../../backend/apps/metadata/menu_routes.json',
     );
     const page = readSource('index.vue');
+    const charts = readSource('drawdown-analysis-charts.vue');
     const permissions = readSource(
       '../../../../../../../backend/apps/permissions/builtin_permission_data/drawdown_analysis.py',
     );
@@ -44,10 +45,19 @@ describe('回撤收益分析页面契约', () => {
     expect(page).toContain('每日回撤数据');
     expect(page).toContain('max_drawdown_to_date');
     expect(page).toContain('trading_days_to_target');
+    expect(page).toContain('<DrawdownAnalysisCharts');
+    expect(page).toContain(':drawdown-threshold="result.drawdown_threshold"');
+    expect(page).toContain(':target-return="result.target_return"');
+    expect(charts).toContain('逐日回撤趋势与候选买点');
+    expect(charts).toContain('目标收益达标交易日');
+    expect(charts).toContain('createPriceLine');
+    expect(charts).toContain('createSeriesMarkers');
+    expect(charts).toContain('HistogramSeries');
   });
 
   it('复用行情组件并覆盖亮色和暗色主题', () => {
     const page = readSource('index.vue');
+    const charts = readSource('drawdown-analysis-charts.vue');
 
     expect(page).toContain('<MarketDataStatus');
     expect(page).toContain('<BacktestKlineCard');
@@ -56,5 +66,9 @@ describe('回撤收益分析页面契约', () => {
     expect(page).toContain('hsl(var(--card))');
     expect(page).toContain('hsl(var(--border))');
     expect(page).toContain(':global(.dark) .analysis-panel');
+    expect(charts).toContain('props.isDark');
+    expect(charts).toContain('hsl(var(--card))');
+    expect(charts).toContain('hsl(var(--border))');
+    expect(charts).toContain(':global(.dark) .chart-tooltip');
   });
 });

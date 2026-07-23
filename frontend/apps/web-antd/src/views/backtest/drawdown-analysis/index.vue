@@ -43,6 +43,7 @@ import {
   prepareBacktestMarketData,
 } from '../components/market-data-preparation';
 import MarketDataStatus from '../components/market-data-status.vue';
+import DrawdownAnalysisCharts from './drawdown-analysis-charts.vue';
 
 defineOptions({ name: 'DrawdownAnalysis' });
 
@@ -413,6 +414,27 @@ onUnmounted(() => {
           type="warning"
           :message="warning"
         />
+
+        <Card class="analysis-panel" :bordered="false">
+          <div class="mb-4">
+            <h2 class="m-0 text-lg font-semibold text-foreground">
+              回撤与目标收益图表
+            </h2>
+            <p class="mb-0 mt-1 text-xs text-muted-foreground">
+              拖动或缩放时间轴查看密集区间，悬浮任意日期可核对回撤和目标收益交易日。
+            </p>
+          </div>
+          <DrawdownAnalysisCharts
+            :buy-points="result.buy_points"
+            :daily-points="result.daily_points"
+            :drawdown-threshold="result.drawdown_threshold"
+            :is-dark="isDark"
+            :target-return="result.target_return"
+          />
+          <div class="mt-3 text-xs text-muted-foreground">
+            Canvas 图表由 TradingView Lightweight Charts™ 提供。
+          </div>
+        </Card>
 
         <Card class="analysis-panel" :bordered="false">
           <div class="mb-4">
