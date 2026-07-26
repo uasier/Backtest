@@ -94,16 +94,13 @@ class KlineRangeView(APIView):
                 )
             )
         except TooManyBarsError as exc:
-            requested = params["interval"]
-            if requested == "auto":
-                requested = suggested_interval("1m", params["start"], params["end"])
             return Response(
                 {
                     "detail": str(exc),
                     "count": exc.count,
                     "max_bars": exc.maximum,
                     "suggested_interval": suggested_interval(
-                        requested,
+                        params["interval"],
                         params["start"],
                         params["end"],
                     ),

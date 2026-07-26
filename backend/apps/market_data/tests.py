@@ -17,6 +17,7 @@ from apps.accounts.models import User
 from apps.permissions import services as permission_services
 from apps.permissions.models import PermissionRole
 
+from . import services
 from .aggregation import (
     MAX_BARS,
     aggregate_daily,
@@ -33,6 +34,7 @@ from .services import latest_successful_extraction, run_extraction_job
 from .storage import (
     TooManyBarsError,
     load_snapshot_raw,
+    prune_dataset_snapshots,
     query_snapshot_bars,
     write_dataset_snapshot,
 )
@@ -223,6 +225,95 @@ class SnapshotStorageTests(TestCase):
                     end=date(2026, 7, 20),
                     max_bars=2,
                 )
+
+
+class SnapshotPruneTests(TestCase):
+    """快照清理直接删除磁盘目录且不可恢复，重点覆盖保留与误删边界。"""
+
+    def _make_snapshot_dirs(self, root: Path, symbol: str, names: list[str]) -> None:
+        for name in names:
+            target = root / symbol / name
+            target.mkdir(parents=True)
+            (target / "raw.parquet").write_bytes(b"x")
+
+    def test_only_snapshots_outside_keep_list_are_removed(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._make_snapshot_dirs(root, "510300.SH", ["a", "b", "c"])
+
+            removed = prune_dataset_snapshots(
+                root,
+                "510300.SH",
+                keep={"510300.SH/b", "510300.SH/c"},
+            )
+
+            self.assertEqual(removed, ["510300.SH/a"])
+            self.assertFalse((root / "510300.SH" / "a").exists())
+            self.assertTrue((root / "510300.SH" / "b").exists())
+            self.assertTrue((root / "510300.SH" / "c").exists())
+
+    def test_empty_keep_list_never_deletes_anything(self):
+        # 保留清单为空通常意味着调用方查询异常，此时必须放弃清理而不是全量删除。
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._make_snapshot_dirs(root, "510300.SH", ["a", "b"])
+
+            removed = prune_dataset_snapshots(root, "510300.SH", keep=set())
+
+            self.assertEqual(removed, [])
+            self.assertTrue((root / "510300.SH" / "a").exists())
+            self.assertTrue((root / "510300.SH" / "b").exists())
+
+    def test_other_symbols_and_missing_directory_are_untouched(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._make_snapshot_dirs(root, "510300.SH", ["a"])
+            self._make_snapshot_dirs(root, "600519.SH", ["a"])
+
+            removed = prune_dataset_snapshots(
+                root,
+                "510300.SH",
+                keep={"510300.SH/keep-me"},
+            )
+
+            self.assertEqual(removed, ["510300.SH/a"])
+            # 不得波及其他证券目录。
+            self.assertTrue((root / "600519.SH" / "a").exists())
+            # 目录不存在时安全返回空列表。
+            self.assertEqual(
+                prune_dataset_snapshots(root, "000001.SZ", keep={"000001.SZ/x"}),
+                [],
+            )
+
+    def test_successful_extraction_keeps_two_latest_snapshots(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with override_settings(MARKET_DATA_DIR=root):
+                paths = []
+                for index in range(3):
+                    job = MarketDataExtraction.objects.create(
+                        symbol="510300",
+                        requested_start=date(2021, 7, 20),
+                        requested_end=date(2026, 7, 20),
+                        status=MarketDataExtraction.Status.SUCCEEDED,
+                        dataset_path=f"510300.SH/snapshot-{index}",
+                        finished_at=timezone.now() + timedelta(minutes=index),
+                    )
+                    paths.append(job.dataset_path)
+                    target = root / job.dataset_path
+                    target.mkdir(parents=True)
+                    (target / "raw.parquet").write_bytes(b"x")
+
+                services._prune_stale_snapshots("510300", "510300.SH", root)
+
+            # 仅保留最近两次成功快照，最旧的一次连同数据库指针一起清理。
+            self.assertFalse((root / paths[0]).exists())
+            self.assertTrue((root / paths[1]).exists())
+            self.assertTrue((root / paths[2]).exists())
+            self.assertEqual(
+                MarketDataExtraction.objects.get(dataset_path="").dataset_path,
+                "",
+            )
 
 
 class IncrementalMergeTests(TestCase):
@@ -541,11 +632,41 @@ class MarketDataApiTests(TestCase):
             )
 
     @override_settings(MARKET_DATA_STALE_MINUTES=5)
-    def test_stale_active_job_is_failed_before_retry_is_created(self):
+    def test_stale_queued_job_is_rescheduled_instead_of_failed(self):
+        # 排队任务等待期间不刷新 updated_at，超时只代表前面有长任务或执行器
+        # 队列因进程重启丢失，应重新提交执行而不是误判为失败。
         stale = MarketDataExtraction.objects.create(
             symbol="600519",
             requested_start=date(2021, 7, 20),
             requested_end=date(2026, 7, 20),
+        )
+        MarketDataExtraction.objects.filter(pk=stale.pk).update(
+            updated_at=timezone.now() - timedelta(minutes=6)
+        )
+
+        with patch("apps.market_data.services.schedule_extraction") as schedule:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(
+                    "/api/kline/extractions/",
+                    {"symbol": "600519"},
+                    format="json",
+                )
+
+        stale.refresh_from_db()
+        # 排队任务被原样保留并重新提交执行，因此按"复用既有任务"返回 200。
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], stale.pk)
+        self.assertEqual(stale.status, MarketDataExtraction.Status.QUEUED)
+        self.assertIn("重新排队", stale.message)
+        schedule.assert_called_once_with(stale.pk)
+
+    @override_settings(MARKET_DATA_STALE_MINUTES=5)
+    def test_stale_running_job_is_failed_before_retry_is_created(self):
+        stale = MarketDataExtraction.objects.create(
+            symbol="600519",
+            requested_start=date(2021, 7, 20),
+            requested_end=date(2026, 7, 20),
+            status=MarketDataExtraction.Status.RUNNING,
         )
         MarketDataExtraction.objects.filter(pk=stale.pk).update(
             updated_at=timezone.now() - timedelta(minutes=6)

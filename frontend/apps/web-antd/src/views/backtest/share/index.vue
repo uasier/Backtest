@@ -31,6 +31,8 @@ const { isDark } = usePreferences();
 const loading = ref(false);
 const loadError = ref('');
 const share = ref<null | PublicBacktestShare>(null);
+// 在多个分享链接间快速切换时，作废慢返的旧请求，防止其覆盖新 token 的结果。
+let loadSequence = 0;
 
 const token = computed(() => String(route.params.token ?? '').trim());
 const strategyTitle = computed(() =>
@@ -195,6 +197,7 @@ function tradeRowKey(record: Record<string, unknown>, index?: number) {
 }
 
 async function loadShare(currentToken: string) {
+  const sequence = ++loadSequence;
   share.value = null;
   loadError.value = '';
   if (
@@ -208,12 +211,14 @@ async function loadShare(currentToken: string) {
   loading.value = true;
   try {
     const loadedShare = await getPublicBacktestShareApi(currentToken);
+    if (sequence !== loadSequence) return;
     if (loadedShare.schema_version !== 2) {
       loadError.value = '该分享使用旧版资金指标，请联系分享者重新生成。';
       return;
     }
     share.value = loadedShare;
   } catch (error) {
+    if (sequence !== loadSequence) return;
     const fallback = '无法读取该回测快照，链接可能不存在。';
     const extracted = getErrorMessage(error, fallback);
     loadError.value =
@@ -221,7 +226,7 @@ async function loadShare(currentToken: string) {
         ? fallback
         : extracted;
   } finally {
-    loading.value = false;
+    if (sequence === loadSequence) loading.value = false;
   }
 }
 

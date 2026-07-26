@@ -118,4 +118,17 @@ describe('公开回测快照分享契约', () => {
     expect(button).toContain('收益指标、权益曲线和成交明细');
     expect(button).toContain('不包含账户信息');
   });
+
+  it('分享页读取具备代次守卫，且公开路由不额外探测账号初始化状态', () => {
+    const page = readSource('index.vue');
+    const guard = readSource('../../../router/guard.ts');
+
+    // 快速切换分享链接时，慢返的旧响应不得覆盖新 token 的结果。
+    expect(page).toContain('let loadSequence = 0');
+    expect(page).toContain('const sequence = ++loadSequence');
+    expect(page).toContain('if (sequence !== loadSequence) return');
+    // 匿名访客打开公开分享页不应被额外的阻塞式状态请求拖慢。
+    expect(guard).toContain('!to.meta.ignoreAccess');
+    expect(guard).toContain('accountSetupComplete');
+  });
 });

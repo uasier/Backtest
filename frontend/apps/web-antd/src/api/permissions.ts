@@ -199,7 +199,7 @@ export function updatePermissionUserRoles(
   roleCodes: string[],
 ) {
   return requestClient.put<PermissionUserRoleItem>(
-    `${BASE}/user-roles/${userKey}/`,
+    `${BASE}/user-roles/${encodeURIComponent(userKey)}/`,
     { role_codes: roleCodes },
   );
 }

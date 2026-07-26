@@ -47,16 +47,27 @@ function setupCommonGuard(router: Router) {
  * @param router
  */
 function setupAccessGuard(router: Router) {
+  // 账号初始化状态一旦确认完成便不会再变回未初始化，缓存该结论避免每次未登录
+  // 导航都阻塞式重复请求（尤其匿名访问公开分享页时）。
+  let accountSetupComplete = false;
+
   router.beforeEach(async (to, from) => {
     const accessStore = useAccessStore();
     const userStore = useUserStore();
     const authStore = useAuthStore();
 
-    if (!accessStore.accessToken) {
+    // 显式忽略权限的公开路由（如公开分享页）无需探测账号初始化状态，
+    // 避免给不可控的匿名访客额外增加一次阻塞往返。
+    if (
+      !accessStore.accessToken &&
+      !accountSetupComplete &&
+      !to.meta.ignoreAccess
+    ) {
       try {
         const setupStatus = await getAccountSetupStatusApi();
         const setupRedirect = resolveAccountSetupRedirect(to.path, setupStatus);
         if (setupRedirect) return { path: setupRedirect, replace: true };
+        accountSetupComplete = true;
       } catch {
         // 状态接口不可用时保留登录页，避免后端短暂故障造成路由死循环。
       }

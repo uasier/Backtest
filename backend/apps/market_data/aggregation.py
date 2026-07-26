@@ -123,5 +123,11 @@ def select_interval(start: date, end: date) -> str:
 
 
 def suggested_interval(requested: str, start: date, end: date) -> str:
+    """查询超限后的降级建议：保证严格粗于本次实际触发超限的周期。"""
+
     policy_interval = select_interval(start, end)
-    return INTERVALS[max(INTERVALS.index(requested), INTERVALS.index(policy_interval))]
+    resolved = policy_interval if requested == "auto" else requested
+    candidate_index = max(INTERVALS.index(resolved), INTERVALS.index(policy_interval))
+    if INTERVALS[candidate_index] == resolved:
+        candidate_index = min(candidate_index + 1, len(INTERVALS) - 1)
+    return INTERVALS[candidate_index]

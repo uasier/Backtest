@@ -25,6 +25,7 @@ from .serializers import (
     ManagedUserPasswordResetSerializer,
     ManagedUserSerializer,
     ManagedUserUpsertSerializer,
+    MeUpdateSerializer,
     RegisterSerializer,
     RegistrationApprovalSerializer,
     UserSerializer,
@@ -128,13 +129,12 @@ class MeView(APIView):
 
     def patch(self, request: Request) -> Response:
         user = request.user
-        allowed_fields = {"first_name", "last_name", "email"}
-        data = request.data
+        serializer = MeUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
         updated_fields = []
-        for field in allowed_fields:
-            if field in data:
-                setattr(user, field, data[field])
-                updated_fields.append(field)
+        for field, value in serializer.validated_data.items():
+            setattr(user, field, value)
+            updated_fields.append(field)
         if updated_fields:
             user.save(update_fields=updated_fields)
         return Response(UserSerializer(user).data)
@@ -289,8 +289,9 @@ class ManagedUserDetailView(APIView):
             raise ValidationError({"is_active": "不能停用当前登录账号"})
         if target_user.pk == request.user.pk and role_requested:
             raise ValidationError({"role_codes": "不能在用户管理中修改自己的角色"})
-        if target_user.is_superuser and not request.user.is_superuser and "is_active" in request.data:
-            raise ValidationError({"is_active": "不能修改超级用户状态"})
+        # 超级管理员账号只能由超级管理员修改，防止普通管理员借改密码/改用户名完成账号接管。
+        if target_user.is_superuser and not request.user.is_superuser:
+            raise ValidationError("仅超级管理员可以修改超级管理员账号")
         if requested_keys == {"is_active"}:
             permission_services.require_permission(request.user, "system:user:status")
         elif requested_keys:
@@ -306,7 +307,12 @@ class ManagedUserPasswordResetView(APIView):
     permission_code = "system:user:password:reset"
 
     def post(self, request: Request, user_id: int) -> Response:
+        from rest_framework.exceptions import ValidationError
+
         user = get_object_or_404(User, id=user_id)
+        # 与用户管理更新入口保持同一防线：普通管理员不能重置超级管理员密码。
+        if user.is_superuser and not request.user.is_superuser:
+            raise ValidationError("仅超级管理员可以重置超级管理员的密码")
         serializer = ManagedUserPasswordResetSerializer(data=request.data, context={"user": user})
         serializer.is_valid(raise_exception=True)
         services.change_password(user, serializer.validated_data["new_password"])

@@ -44,6 +44,50 @@ class PermissionServiceTests(TestCase):
         )
         self.assertEqual(services.get_user_role_codes(self.user), [services.ROLE_MEMBER])
 
+    def test_all_roles_expired_does_not_fall_back_to_primary_role_field(self):
+        # 授权 admin 会把 user.role 同步为 admin；全部授权过期后必须降级为
+        # 普通成员，不能借主角色字段让过期角色复活。
+        services.assign_roles_to_user(user=self.user, role_codes=[services.ROLE_ADMIN])
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.role, services.ROLE_ADMIN)
+        UserRoleAssignment.objects.filter(account_user=self.user).update(
+            expires_at=timezone.now() - timezone.timedelta(seconds=1)
+        )
+        self.assertEqual(services.get_user_role_codes(self.user), [services.ROLE_MEMBER])
+
+    def test_rename_user_key_moves_direct_grants_and_role_keys(self):
+        direct_permission = PermissionItem.objects.create(
+            code="custom:rename:read",
+            name="改名直授",
+            module="custom",
+        )
+        PermissionSubjectAssignment.objects.create(
+            permission=direct_permission,
+            subject_key=self.user.username,
+            subject_name=self.user.username,
+        )
+        services.assign_roles_to_user(user=self.user, role_codes=[services.ROLE_MEMBER])
+
+        services.rename_user_key(old_username=self.user.username, new_username="renamed_user")
+        self.user.username = "renamed_user"
+        self.user.save(update_fields=["username"])
+
+        self.assertTrue(
+            PermissionSubjectAssignment.objects.filter(
+                permission=direct_permission,
+                subject_key="renamed_user",
+            ).exists()
+        )
+        self.assertEqual(
+            set(
+                UserRoleAssignment.objects.filter(account_user=self.user).values_list(
+                    "user_key", flat=True
+                )
+            ),
+            {"renamed_user"},
+        )
+        self.assertIn("custom:rename:read", services.get_user_permission_codes(self.user))
+
     def test_role_and_direct_user_permissions_are_combined(self):
         role_permission = PermissionItem.objects.create(
             code="custom:role:read",

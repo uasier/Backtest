@@ -63,6 +63,12 @@ const currentRange = ref({ end: '', start: '' });
 let pollTimer: number | undefined;
 let rangeTimer: number | undefined;
 let requestSequence = 0;
+// 轮询链的代次；切换证券或卸载组件时自增以作废在途的旧链，避免卸载后继续轮询
+// 或旧证券的迟到响应覆盖新证券的界面。
+let pollSequence = 0;
+const POLL_INTERVAL_MS = 1500;
+const POLL_RETRY_MS = 3000;
+const POLL_MAX_RETRIES = 5;
 
 const symbolValid = computed(() => /^\d{6}$/.test(symbolInput.value.trim()));
 const chartTitle = computed(() => {
@@ -105,6 +111,8 @@ function normalizedSymbol() {
 function clearPollTimer() {
   if (pollTimer) window.clearTimeout(pollTimer);
   pollTimer = undefined;
+  // 作废任何已在 await 中挂起的旧轮询链。
+  pollSequence += 1;
 }
 
 async function loadBars(start: string, end: string, interval?: KlineInterval) {
@@ -156,24 +164,49 @@ async function loadCoverage() {
   await applyPreset('5y');
 }
 
-async function pollExtraction() {
+function startPolling() {
   clearPollTimer();
+  void pollExtraction(pollSequence, activeSymbol.value, 0);
+}
+
+async function pollExtraction(
+  sequence: number,
+  symbol: string,
+  retries: number,
+) {
+  if (sequence !== pollSequence) return;
   try {
-    extraction.value = await getKlineExtractionStatusApi(activeSymbol.value);
+    const status = await getKlineExtractionStatusApi(symbol);
+    // 挂起期间发生切换或卸载时丢弃迟到响应，不污染新证券的界面。
+    if (sequence !== pollSequence || symbol !== activeSymbol.value) return;
+    extraction.value = status;
     if (extractionActive.value) {
-      pollTimer = window.setTimeout(pollExtraction, 1500);
+      pollTimer = window.setTimeout(
+        () => pollExtraction(sequence, symbol, 0),
+        POLL_INTERVAL_MS,
+      );
       return;
     }
-    if (extraction.value.status === 'succeeded') {
-      message.success(extraction.value.message || '行情数据已更新');
+    if (status.status === 'succeeded') {
+      message.success(status.message || '行情数据已更新');
       await loadCoverage();
       return;
     }
-    if (extraction.value.available_coverage) {
+    if (status.available_coverage) {
       await loadCoverage();
     }
   } catch (error) {
-    message.error(getErrorMessage(error, '提取状态查询失败'));
+    if (sequence !== pollSequence || symbol !== activeSymbol.value) return;
+    // 瞬时网络错误时按退避继续轮询，避免进度停留在“提取中”无法恢复；
+    // 连续多次失败才放弃并提示。
+    if (retries < POLL_MAX_RETRIES) {
+      pollTimer = window.setTimeout(
+        () => pollExtraction(sequence, symbol, retries + 1),
+        POLL_RETRY_MS,
+      );
+      return;
+    }
+    message.error(getErrorMessage(error, '提取状态查询失败，请稍后重试'));
   }
 }
 
@@ -186,7 +219,7 @@ async function startExtraction() {
     extraction.value = await startKlineExtractionApi(symbol);
     if (extractionActive.value) {
       message.success(extraction.value.message || '行情提取/更新任务已启动');
-      await pollExtraction();
+      startPolling();
     } else {
       message.success(extraction.value.message || '数据已是最新');
       await loadCoverage();
@@ -206,7 +239,7 @@ async function openExistingData() {
   try {
     extraction.value = await getKlineExtractionStatusApi(symbol);
     if (extractionActive.value) {
-      await pollExtraction();
+      startPolling();
       return;
     }
     await loadCoverage();

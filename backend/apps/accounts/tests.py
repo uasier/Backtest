@@ -96,6 +96,24 @@ class PasswordAuthenticationTests(TestCase):
         self.assertEqual(self.user.last_name, "张")
         self.assertEqual(self.user.email, "alice@example.com")
 
+    def test_patch_me_rejects_invalid_email_and_types(self):
+        self.client.force_authenticate(self.user)
+        response = self.client.patch(
+            "/api/auth/me/",
+            {"email": "not-an-email"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("email", response.data)
+
+        response = self.client.patch(
+            "/api/auth/me/",
+            {"first_name": "x" * 151},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("first_name", response.data)
+
     def test_change_password_applies_standard_policy(self):
         self.client.force_authenticate(self.user)
         weak = self.client.post("/api/auth/change-password/", {"new_password": "123"}, format="json")
@@ -281,6 +299,52 @@ class ManagedUserTests(TestCase):
         self.assertEqual(reset.status_code, 200)
         user = User.objects.get(pk=user_id)
         self.assertTrue(user.check_password("Reset-Strong-2026!"))
+
+    def test_plain_admin_cannot_modify_or_reset_superuser(self):
+        # 普通管理员携带默认密码重置权限，也不能借此接管超级管理员账号。
+        operator = User.objects.create_user(
+            username="ops_admin",
+            password="Ops-Strong-2026!",
+        )
+        permission_services.assign_roles_to_user(
+            user=operator,
+            role_codes=[permission_services.ROLE_ADMIN],
+        )
+        client = APIClient()
+        client.force_authenticate(operator)
+
+        reset = client.post(
+            f"/api/system/users/{self.admin.pk}/reset-password/",
+            {"new_password": "Hijack-Strong-2026!"},
+            format="json",
+        )
+        self.assertEqual(reset.status_code, 400)
+        self.assertFalse(
+            User.objects.get(pk=self.admin.pk).check_password("Hijack-Strong-2026!")
+        )
+
+        patched = client.patch(
+            f"/api/system/users/{self.admin.pk}/",
+            {"username": "renamed_root"},
+            format="json",
+        )
+        self.assertEqual(patched.status_code, 400)
+        self.assertTrue(User.objects.filter(username="root").exists())
+
+    def test_superuser_can_reset_other_superuser_password(self):
+        other = User.objects.create_superuser(
+            username="root_backup",
+            password="Backup-Strong-2026!",
+        )
+        reset = self.client.post(
+            f"/api/system/users/{other.pk}/reset-password/",
+            {"new_password": "Backup-Reset-2026!"},
+            format="json",
+        )
+        self.assertEqual(reset.status_code, 200)
+        self.assertTrue(
+            User.objects.get(pk=other.pk).check_password("Backup-Reset-2026!")
+        )
 
     def test_admin_can_filter_approve_and_reapprove_registration(self):
         pending = services.register("pending_user", "Pending-Strong-2026!")

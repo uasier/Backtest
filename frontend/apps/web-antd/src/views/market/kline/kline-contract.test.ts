@@ -36,4 +36,18 @@ describe('k线页面契约', () => {
     expect(page).toContain('单次接口最多返回 2000 根');
     expect(page).toContain('https://www.tradingview.com/');
   });
+
+  it('提取状态轮询具备代次守卫、证券校验与瞬时错误重试', () => {
+    const page = readSource('index.vue');
+
+    // 代次守卫：卸载或切换证券后作废在途轮询链，避免后台永续轮询与旧响应覆盖。
+    expect(page).toContain('let pollSequence = 0');
+    expect(page).toContain('pollSequence += 1');
+    expect(page).toContain('if (sequence !== pollSequence) return');
+    expect(page).toContain('symbol !== activeSymbol.value');
+    // 瞬时网络错误按退避重试，不把进度永久冻结在“提取中”。
+    expect(page).toContain('POLL_MAX_RETRIES');
+    expect(page).toContain('retries + 1');
+    expect(page).toContain('startPolling()');
+  });
 });
