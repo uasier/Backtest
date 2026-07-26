@@ -151,6 +151,8 @@ describe('公开回测快照展示映射', () => {
     expect(grid.some((field) => field.label === '最大资金支出')).toBe(false);
     expect(grid.some((field) => field.label === '平均占用资金')).toBe(false);
     expect(grid).toContainEqual({ label: '网格成交', value: '4 笔' });
+    // 旧版快照没有 open_orders，不应出现期末挂单字段。
+    expect(grid.some((field) => field.label === '期末买入挂单')).toBe(false);
     expect(dip).toContainEqual({ label: '执行加仓', value: '2 次' });
     expect(dip).toContainEqual({ label: '完成周期', value: '1 轮' });
     expect(drawdown).toContainEqual({
@@ -160,6 +162,25 @@ describe('公开回测快照展示映射', () => {
     expect(drawdown).toContainEqual({
       label: '本轮回撤高点',
       value: '¥125.00',
+    });
+  });
+
+  it('新版网格快照展示期末挂单，越界方向明确提示未挂单', () => {
+    const share = shareFixture('grid');
+    (share.result as { open_orders?: unknown }).open_orders = {
+      buy: 4.7,
+      sell: null,
+    };
+
+    const fields = strategyExecutionFields(share);
+
+    expect(fields).toContainEqual({
+      label: '期末买入挂单',
+      value: '¥4.70',
+    });
+    expect(fields).toContainEqual({
+      label: '期末卖出挂单',
+      value: '越出边界，未挂单',
     });
   });
 

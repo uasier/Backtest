@@ -59,3 +59,4 @@ pids/
 .idea/
 .vscode/
 *.swp
+.claude/
