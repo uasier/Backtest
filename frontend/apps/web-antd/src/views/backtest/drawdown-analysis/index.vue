@@ -28,8 +28,10 @@ import {
   message,
   Row,
   Statistic,
+  Steps,
   Table,
   Tag,
+  Tooltip,
 } from 'ant-design-vue';
 
 import {
@@ -156,6 +158,14 @@ const buyPointColumns: TableColumnsType<DrawdownAnalysisBuyPoint> = [
   },
 ];
 
+// 页面按"导入行情 → 设置参数 → 运行分析 → 查看结果"四步推进，指示条与状态联动。
+const stepItems = [
+  { description: '输入代码并导入或更新行情', title: '导入行情' },
+  { description: '设置回撤阈值与目标收益', title: '设置参数' },
+  { description: '校验参数并执行分析', title: '运行分析' },
+  { description: '查看图表与买点明细', title: '查看结果' },
+];
+
 const symbolValid = computed(() => /^\d{6}$/.test(form.symbol.trim()));
 const coverageMatches = computed(
   () => coverage.value?.symbol === form.symbol.trim(),
@@ -163,6 +173,18 @@ const coverageMatches = computed(
 const extractionMatches = computed(
   () => extraction.value?.symbol === form.symbol.trim(),
 );
+
+const currentStep = computed(() => {
+  if (result.value) return 3;
+  if (running.value) return 2;
+  if (coverageMatches.value) return 1;
+  return 0;
+});
+const runDisabledReason = computed(() => {
+  if (!coverageMatches.value) return '请先完成第 1 步：导入并加载行情';
+  if (running.value) return '分析执行中，请稍候';
+  return '';
+});
 
 function applyCoverage(data: DrawdownAnalysisCoverage) {
   form.symbol = data.symbol;
@@ -297,23 +319,35 @@ onUnmounted(() => {
               找出每个回撤买点，并计算收盘价达到指定收益所需的交易日。
             </p>
           </div>
-          <div class="flex w-full max-w-xl gap-2">
-            <Input
-              v-model:value="form.symbol"
-              :maxlength="6"
-              allow-clear
-              placeholder="例如 510300、600519"
-              @keyup.enter="loadCoverage"
-            />
-            <Button
-              :disabled="!symbolValid"
-              :loading="loadingCoverage"
-              @click="loadCoverage"
-            >
-              导入/更新并加载
-            </Button>
+          <div class="w-full max-w-xl">
+            <div class="mb-1 text-xs text-muted-foreground">
+              第 1 步 · 输入 6 位证券代码，导入或更新行情后自动带入建议参数
+            </div>
+            <div class="flex gap-2">
+              <Input
+                v-model:value="form.symbol"
+                :maxlength="6"
+                allow-clear
+                placeholder="例如 510300、600519"
+                @keyup.enter="loadCoverage"
+              />
+              <Button
+                :disabled="!symbolValid"
+                :loading="loadingCoverage"
+                type="primary"
+                @click="loadCoverage"
+              >
+                导入/更新并加载
+              </Button>
+            </div>
           </div>
         </div>
+        <Steps
+          class="mt-5"
+          :current="currentStep"
+          :items="stepItems"
+          size="small"
+        />
       </Card>
 
       <MarketDataStatus v-if="extractionMatches && extraction" :extraction />
@@ -343,7 +377,7 @@ onUnmounted(() => {
         description="逐日回撤以分析起始日至当日的最高收盘价为基准；每个达到阈值的日期独立作为候选买点，从下一交易日起寻找首次收盘达到目标收益的日期。"
       />
 
-      <Card class="analysis-panel" :bordered="false" title="分析参数">
+      <Card class="analysis-panel" :bordered="false" title="第 2 步 · 分析参数设置">
         <Form layout="vertical">
           <Row :gutter="16">
             <Col :xs="24" :md="12" :xl="6">
@@ -388,15 +422,17 @@ onUnmounted(() => {
             </Col>
           </Row>
           <div class="flex justify-end">
-            <Button
-              v-if="canRun"
-              type="primary"
-              :disabled="!coverageMatches"
-              :loading="running"
-              @click="runAnalysis"
-            >
-              开始分析
-            </Button>
+            <Tooltip :title="runDisabledReason || undefined">
+              <Button
+                v-if="canRun"
+                type="primary"
+                :disabled="!coverageMatches"
+                :loading="running"
+                @click="runAnalysis"
+              >
+                第 3 步 · 开始分析
+              </Button>
+            </Tooltip>
           </div>
         </Form>
       </Card>
@@ -605,6 +641,12 @@ onUnmounted(() => {
           </Table>
         </Card>
       </template>
+
+      <Card v-else class="analysis-panel" :bordered="false">
+        <Empty
+          description="按顶部步骤操作：第 1 步导入行情（默认加载近五年日线）→ 第 2 步设置参数 → 第 3 步开始分析，结果将展示在此处"
+        />
+      </Card>
     </div>
   </Page>
 </template>
@@ -615,18 +657,6 @@ onUnmounted(() => {
   background: hsl(var(--card));
   border: 1px solid hsl(var(--border));
   box-shadow: 0 8px 30px hsl(var(--foreground) / 4%);
-}
-
-.analysis-icon {
-  display: flex;
-  width: 2.75rem;
-  height: 2.75rem;
-  align-items: center;
-  justify-content: center;
-  color: hsl(var(--primary-foreground));
-  font-weight: 700;
-  border-radius: 0.875rem;
-  background: hsl(var(--primary));
 }
 
 :global(.dark) .analysis-panel {

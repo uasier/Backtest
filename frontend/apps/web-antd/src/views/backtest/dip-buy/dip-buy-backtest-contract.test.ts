@@ -75,5 +75,15 @@ describe('跌幅加仓回测页面契约', () => {
     expect(page).toContain('成交明细');
     expect(page).toContain('回测假设与数据限制');
     expect(page).toContain(':is-dark="isDark"');
+    // 四步操作指引：步骤条、分区表单与运行按钮禁用原因。
+    expect(page).toContain('<Steps');
+    expect(page).toContain(':current="currentStep"');
+    expect(page).toContain('第 2 步 · 策略参数设置');
+    expect(page).toContain('第 3 步 · 开始回测');
+    expect(page).toContain('runDisabledReason');
+    expect(page).toContain('回测区间与资金');
+    expect(page).toContain('触发与清仓条件');
+    expect(page).toContain('每次加仓规模');
+    expect(page).toContain('交易费用（只读）');
   });
 });

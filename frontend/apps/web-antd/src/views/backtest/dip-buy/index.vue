@@ -26,6 +26,7 @@ import {
   Button,
   Card,
   Col,
+  Divider,
   Empty,
   Form,
   FormItem,
@@ -37,8 +38,10 @@ import {
   Row,
   Space,
   Statistic,
+  Steps,
   Table,
   Tag,
+  Tooltip,
 } from 'ant-design-vue';
 
 import {
@@ -200,6 +203,14 @@ const tradeColumns = [
   },
 ];
 
+// 页面按"导入行情 → 设置参数 → 运行回测 → 查看结果"四步推进，指示条与状态联动。
+const stepItems = [
+  { description: '输入代码并导入或更新行情', title: '导入行情' },
+  { description: '设置触发条件与加仓规模', title: '设置参数' },
+  { description: '校验参数并执行回测', title: '运行回测' },
+  { description: '查看指标、明细并分享', title: '查看结果' },
+];
+
 const symbolValid = computed(() => /^\d{6}$/.test(form.symbol.trim()));
 const coverageMatches = computed(
   () => coverage.value?.symbol === form.symbol.trim(),
@@ -207,6 +218,17 @@ const coverageMatches = computed(
 const extractionMatches = computed(
   () => extraction.value?.symbol === form.symbol.trim(),
 );
+const currentStep = computed(() => {
+  if (result.value) return 3;
+  if (running.value) return 2;
+  if (coverageMatches.value) return 1;
+  return 0;
+});
+const runDisabledReason = computed(() => {
+  if (!coverageMatches.value) return '请先完成第 1 步：导入并加载行情';
+  if (running.value) return '回测执行中，请稍候';
+  return '';
+});
 const pageTitle = computed(() => PAGE_TITLES[props.strategyType]);
 const strategyIcon = computed(() => STRATEGY_ICONS[props.strategyType]);
 const strategyExecutionSummary = computed(
@@ -549,23 +571,35 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
               </h1>
             </div>
           </div>
-          <div class="flex w-full max-w-xl gap-2">
-            <Input
-              v-model:value="form.symbol"
-              :maxlength="6"
-              allow-clear
-              placeholder="例如 600519、510300"
-              @keyup.enter="loadCoverage"
-            />
-            <Button
-              :disabled="!symbolValid"
-              :loading="loadingCoverage"
-              @click="loadCoverage"
-            >
-              导入/更新并加载
-            </Button>
+          <div class="w-full max-w-xl">
+            <div class="mb-1 text-xs text-muted-foreground">
+              第 1 步 · 输入 6 位证券代码，导入或更新行情后自动带入建议参数
+            </div>
+            <div class="flex gap-2">
+              <Input
+                v-model:value="form.symbol"
+                :maxlength="6"
+                allow-clear
+                placeholder="例如 600519、510300"
+                @keyup.enter="loadCoverage"
+              />
+              <Button
+                :disabled="!symbolValid"
+                :loading="loadingCoverage"
+                type="primary"
+                @click="loadCoverage"
+              >
+                导入/更新并加载
+              </Button>
+            </div>
           </div>
         </div>
+        <Steps
+          class="mt-5"
+          :current="currentStep"
+          :items="stepItems"
+          size="small"
+        />
       </Card>
 
       <MarketDataStatus v-if="extractionMatches && extraction" :extraction />
@@ -595,8 +629,11 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
         :description="`${strategyExecutionSummary} 清仓信号同样在收盘确认，所有信号均在下一交易日开盘成交，避免未来函数。`"
       />
 
-      <Card class="strategy-panel" :bordered="false" title="策略参数">
+      <Card class="strategy-panel" :bordered="false" title="第 2 步 · 策略参数设置">
         <Form layout="vertical">
+          <Divider class="param-divider" orientation="left">
+            回测区间与资金
+          </Divider>
           <Row :gutter="16">
             <Col :xs="24" :md="12" :xl="6">
               <FormItem label="开始日期">
@@ -608,6 +645,23 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
                 <Input v-model:value="form.end" type="date" />
               </FormItem>
             </Col>
+            <Col :xs="24" :md="12" :xl="6">
+              <FormItem label="初始资金（元）">
+                <InputNumber
+                  v-model:value="form.initialCash"
+                  class="w-full"
+                  :min="0.01"
+                  :precision="2"
+                  :step="10_000"
+                />
+              </FormItem>
+            </Col>
+          </Row>
+
+          <Divider class="param-divider" orientation="left">
+            触发与清仓条件
+          </Divider>
+          <Row :gutter="16">
             <Col
               v-if="props.strategyType === 'daily_drop'"
               :xs="24"
@@ -683,6 +737,12 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
                 />
               </FormItem>
             </Col>
+          </Row>
+
+          <Divider class="param-divider" orientation="left">
+            每次加仓规模
+          </Divider>
+          <Row :gutter="16">
             <Col :xs="24" :md="12" :xl="6">
               <FormItem
                 label="每次加仓方式"
@@ -738,17 +798,12 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
                 />
               </FormItem>
             </Col>
-            <Col :xs="24" :md="12" :xl="6">
-              <FormItem label="初始资金（元）">
-                <InputNumber
-                  v-model:value="form.initialCash"
-                  class="w-full"
-                  :min="0.01"
-                  :precision="2"
-                  :step="10_000"
-                />
-              </FormItem>
-            </Col>
+          </Row>
+
+          <Divider class="param-divider" orientation="left">
+            交易费用（只读）
+          </Divider>
+          <Row :gutter="16">
             <Col :xs="24" :md="12" :xl="6">
               <FormItem label="佣金率（%）">
                 <InputNumber
@@ -809,15 +864,17 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
                 :create-share="createShare"
                 :disabled="shareDisabled"
               />
-              <Button
-                v-if="canRun"
-                type="primary"
-                :disabled="!coverageMatches"
-                :loading="running"
-                @click="runBacktest"
-              >
-                开始回测
-              </Button>
+              <Tooltip :title="runDisabledReason || undefined">
+                <Button
+                  v-if="canRun"
+                  type="primary"
+                  :disabled="!coverageMatches"
+                  :loading="running"
+                  @click="runBacktest"
+                >
+                  第 3 步 · 开始回测
+                </Button>
+              </Tooltip>
             </Space>
           </div>
         </Form>
@@ -1136,7 +1193,9 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
       </template>
 
       <Card v-else class="strategy-panel" :bordered="false">
-        <Empty description="先导入或更新行情并加载 K 线，再调整参数开始回测" />
+        <Empty
+          description="按顶部步骤操作：第 1 步导入行情（默认加载近五年日线）→ 第 2 步设置参数 → 第 3 步开始回测，结果将展示在此处"
+        />
       </Card>
     </div>
   </Page>
@@ -1150,17 +1209,14 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
   box-shadow: 0 8px 30px hsl(var(--foreground) / 4%);
 }
 
-.strategy-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  font-weight: 700;
-  color: #fff;
-  background: linear-gradient(145deg, #f97316, #dc2626);
-  border-radius: 12px;
-  box-shadow: 0 8px 22px rgb(220 38 38 / 24%);
+.param-divider {
+  margin: 4px 0 12px;
+}
+
+.param-divider :deep(.ant-divider-inner-text) {
+  font-size: 13px;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
 }
 
 .summary-label {

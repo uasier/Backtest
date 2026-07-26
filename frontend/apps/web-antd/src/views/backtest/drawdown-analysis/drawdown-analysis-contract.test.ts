@@ -75,5 +75,12 @@ describe('回撤收益分析页面契约', () => {
     expect(charts).toContain('hsl(var(--card))');
     expect(charts).toContain('hsl(var(--border))');
     expect(charts).toContain(':global(.dark) .chart-tooltip');
+    // 四步操作指引：步骤条、运行按钮禁用原因与空态引导。
+    expect(page).toContain('<Steps');
+    expect(page).toContain(':current="currentStep"');
+    expect(page).toContain('第 2 步 · 分析参数设置');
+    expect(page).toContain('第 3 步 · 开始分析');
+    expect(page).toContain('runDisabledReason');
+    expect(page).toContain('按顶部步骤操作');
   });
 });
