@@ -2,6 +2,7 @@
 export * from './backtest-share';
 export * from './core';
 export * from './dip-buy-backtest';
+export * from './drawdown-analysis';
 export * from './drawdown-buy-backtest';
 export * from './grid-backtest';
 export * from './kline';

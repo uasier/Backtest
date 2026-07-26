@@ -45,6 +45,17 @@ const routes: RouteRecordRaw[] = [
     name: 'DrawdownBuyBacktest',
     path: '/backtest/drawdown-buy',
   },
+  {
+    component: () => import('#/views/backtest/drawdown-analysis/index.vue'),
+    meta: {
+      icon: 'lucide:chart-no-axes-column-increasing',
+      order: 6,
+      permissionCode: 'backtest:drawdown-analysis:view',
+      title: '回撤收益分析',
+    },
+    name: 'DrawdownAnalysis',
+    path: '/backtest/drawdown-analysis',
+  },
 ];
 
 export default routes;

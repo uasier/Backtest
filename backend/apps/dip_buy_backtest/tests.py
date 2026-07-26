@@ -127,6 +127,46 @@ class DipBuyBacktestEngineTests(SimpleTestCase):
             )
         )
 
+    def test_amount_mode_converts_budget_to_round_lot_at_execution_price(self):
+        result = run_dip_buy_backtest(
+            completed_cycle_bars(),
+            strategy_config(
+                quantity_per_add=None,
+                amount_per_add=Decimal("20000"),
+                initial_cash=Decimal("50000"),
+            ),
+        )
+
+        self.assertEqual(result["add_sizing_mode"], "amount")
+        self.assertIsNone(result["quantity_per_add"])
+        self.assertEqual(result["amount_per_add"], 20_000)
+        self.assertEqual(result["trades"][0]["quantity"], 200)
+        self.assertEqual(result["trades"][0]["notional"], 18_200)
+        self.assertLessEqual(result["trades"][0]["notional"], 20_000)
+
+    def test_add_sizing_requires_exactly_one_quantity_or_amount(self):
+        with self.assertRaisesRegex(DipBuyBacktestError, "必须且只能"):
+            run_dip_buy_backtest(
+                completed_cycle_bars(),
+                strategy_config(amount_per_add=Decimal("10000")),
+            )
+        with self.assertRaisesRegex(DipBuyBacktestError, "必须且只能"):
+            run_dip_buy_backtest(
+                completed_cycle_bars(),
+                strategy_config(quantity_per_add=None),
+            )
+
+    def test_position_loss_initial_amount_must_buy_at_least_one_lot(self):
+        with self.assertRaisesRegex(DipBuyBacktestError, "不足以.*100"):
+            run_dip_buy_backtest(
+                completed_cycle_bars(),
+                strategy_config(
+                    strategy_type="position_loss",
+                    quantity_per_add=None,
+                    amount_per_add=Decimal("9999"),
+                ),
+            )
+
     def test_liquidation_can_be_followed_by_a_new_cycle(self):
         bars = completed_cycle_bars() + [
             bar(4, open_price=101, high=101, low=90, close=90),
@@ -800,6 +840,50 @@ class DipBuyBacktestApiTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("quantity_per_add", response.data)
+
+    @patch("apps.dip_buy_backtest.services.query_snapshot_bars")
+    @patch("apps.dip_buy_backtest.services.dataset_coverage")
+    def test_amount_mode_is_available_on_shared_strategy_engine(self, coverage, query):
+        coverage.return_value = (self.job, self.metadata)
+        query.return_value = self.bars
+        payload = self.request_payload()
+        payload.pop("quantity_per_add")
+        payload["amount_per_add"] = "20000"
+        payload["initial_cash"] = "50000"
+
+        response = self.client.post(
+            "/api/dip-buy-backtests/run/",
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["add_sizing_mode"], "amount")
+        self.assertEqual(response.data["amount_per_add"], 20_000)
+        self.assertIsNone(response.data["quantity_per_add"])
+        self.assertGreaterEqual(response.data["trades"][0]["quantity"], 100)
+        self.assertEqual(response.data["trades"][0]["quantity"] % 100, 0)
+
+    def test_quantity_and_amount_are_mutually_exclusive(self):
+        both = self.client.post(
+            "/api/dip-buy-backtests/run/",
+            self.request_payload(amount_per_add="20000"),
+            format="json",
+        )
+        neither_payload = self.request_payload()
+        neither_payload.pop("quantity_per_add")
+        neither = self.client.post(
+            "/api/dip-buy-backtests/run/",
+            neither_payload,
+            format="json",
+        )
+
+        self.assertEqual(both.status_code, 400)
+        self.assertIn("amount_per_add", both.data)
+        self.assertIn("quantity_per_add", both.data)
+        self.assertEqual(neither.status_code, 400)
+        self.assertIn("amount_per_add", neither.data)
+        self.assertIn("quantity_per_add", neither.data)
 
     def test_invalid_position_loss_threshold_is_rejected_by_its_own_endpoint(self):
         invalid_threshold = self.client.post(

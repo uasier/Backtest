@@ -1,8 +1,13 @@
-"""固定价格网格回测纯计算引擎。"""
+"""一买一卖动态委托循环网格回测纯计算引擎。
+
+策略模型：以基准价为中心同时挂一笔买入、一笔卖出委托；任一笔成交后，
+以成交委托价作为新基准重新挂出双向委托。委托间距支持固定价差（price）
+和固定涨跌幅（percent）两种模式，单笔规模支持固定股数（quantity）和
+固定金额（amount）两种模式。引擎不访问数据库或外部服务。
+"""
 
 from __future__ import annotations
 
-from bisect import bisect_right
 from collections import deque
 from dataclasses import dataclass
 from decimal import Decimal
@@ -12,6 +17,7 @@ from apps.common.backtest_metrics import CapitalTurnoverTracker
 
 ZERO = Decimal("0")
 ONE = Decimal("1")
+LOT_SIZE = 100
 
 
 class GridBacktestError(ValueError):
@@ -22,8 +28,15 @@ class GridBacktestError(ValueError):
 class GridBacktestConfig:
     lower_price: Decimal
     upper_price: Decimal
-    grid_count: int
-    quantity_per_grid: int
+    # 委托间距模式："price" 按固定价差挂单，"percent" 按固定涨跌幅挂单。
+    grid_mode: str
+    # price 模式下为价差（元）；percent 模式下为 0-1 之间的小数比例。
+    grid_step: Decimal
+    # 单笔规模模式："quantity" 固定股数，"amount" 固定金额。
+    trade_mode: str
+    quantity_per_trade: int | None
+    amount_per_trade: Decimal | None
+    initial_position: int
     initial_cash: Decimal
     commission_rate: Decimal
     min_commission: Decimal
@@ -71,10 +84,24 @@ def _validate_bars(bars: list[dict]) -> list[dict]:
 def _validate_config(config: GridBacktestConfig) -> None:
     if config.lower_price <= ZERO or config.upper_price <= config.lower_price:
         raise GridBacktestError("网格上界必须大于正数下界")
-    if not 2 <= config.grid_count <= 50:
-        raise GridBacktestError("网格数量必须在 2 到 50 之间")
-    if config.quantity_per_grid < 100 or config.quantity_per_grid % 100:
-        raise GridBacktestError("每格交易数量必须是 100 的正整数倍")
+    if config.grid_mode not in ("price", "percent"):
+        raise GridBacktestError("网格条件模式必须为价格模式 (price) 或涨幅模式 (percent)")
+    if config.grid_mode == "price" and config.grid_step <= ZERO:
+        raise GridBacktestError("价格模式下触发价差必须大于 0")
+    if config.grid_mode == "percent" and not ZERO < config.grid_step <= ONE:
+        raise GridBacktestError("涨幅模式下触发比例必须在 0% 至 100% 之间")
+    if config.trade_mode not in ("quantity", "amount"):
+        raise GridBacktestError("下单方式必须为按股数 (quantity) 或按金额 (amount)")
+    if config.trade_mode == "quantity":
+        quantity = config.quantity_per_trade
+        if quantity is None or quantity < LOT_SIZE or quantity % LOT_SIZE:
+            raise GridBacktestError("按股数下单时每次股数必须是 100 的正整数倍")
+    if config.trade_mode == "amount":
+        amount = config.amount_per_trade
+        if amount is None or amount <= ZERO:
+            raise GridBacktestError("按金额下单时每次交易金额必须大于 0")
+    if config.initial_position < 0 or config.initial_position % LOT_SIZE:
+        raise GridBacktestError("初始持仓必须是大于等于 0 且为 100 的整数倍")
     if config.initial_cash <= ZERO:
         raise GridBacktestError("初始资金必须大于 0")
     for name, value in (
@@ -107,59 +134,93 @@ def _annualized_return(total_return: Decimal, first_time: int, last_time: int) -
     return Decimal(str(base ** (1 / years) - 1))
 
 
-def run_grid_backtest(
-    bars: list[dict],
-    config: GridBacktestConfig,
-    *,
-    max_trade_details: int = 2000,
-) -> dict:
-    """按确定性 K 线内路径运行等距价格网格，不访问数据库或外部服务。"""
+class _GridSession:
+    """单次回测的全部可变状态与交易规则。"""
 
-    if max_trade_details < 0:
-        raise GridBacktestError("成交明细上限不能小于 0")
-    _validate_config(config)
-    normalized_bars = _validate_bars(bars)
-    first_bar = normalized_bars[0]
-    first_close = first_bar["close"]
-    if not config.lower_price < first_close < config.upper_price:
-        raise GridBacktestError("首根收盘价必须严格位于网格上下界之间")
+    def __init__(self, bars: list[dict], config: GridBacktestConfig, max_trade_details: int):
+        self.bars = bars
+        self.config = config
+        self.max_trade_details = max_trade_details
 
-    grid_step = (config.upper_price - config.lower_price) / config.grid_count
-    levels = [config.lower_price + grid_step * index for index in range(config.grid_count + 1)]
-    grid_index = bisect_right(levels, first_close) - 1
-    cash = config.initial_cash
-    position = 0
-    inventory: deque[InventoryLot] = deque()
-    trade_details = []
-    transaction_count = 0
-    grid_trade_count = 0
-    buy_count = 0
-    sell_count = 0
-    skipped_order_count = 0
-    total_fees = ZERO
-    turnover_notional = ZERO
-    realized_pnl = ZERO
-    capital_turnover_tracker = CapitalTurnoverTracker()
-    current_position_cost = ZERO
+        first_bar = bars[0]
+        self.first_close: Decimal = first_bar["close"]
+        self.cash = config.initial_cash
+        self.position = config.initial_position
+        self.inventory: deque[InventoryLot] = deque()
+        self.trade_details: list[dict] = []
+        self.transaction_count = 0
+        self.buy_count = 0
+        self.sell_count = 0
+        self.skipped_order_count = 0
+        self.total_fees = ZERO
+        self.turnover_notional = ZERO
+        self.realized_pnl = ZERO
+        self.current_position_cost = ZERO
+        self.capital_turnover_tracker = CapitalTurnoverTracker()
+        self.equity_curve: list[dict] = []
+        self.peak_equity = ZERO
+        self.max_drawdown = ZERO
 
-    def commission(notional: Decimal) -> Decimal:
+        # 初始持仓按首根收盘价确认成本，并计入资金占用统计。
+        if self.position > 0:
+            initial_cost = self.position * self.first_close
+            self.inventory.append(InventoryLot(self.position, self.first_close))
+            self.capital_turnover_tracker.record_buy(
+                timestamp=first_bar["time"],
+                notional=initial_cost,
+                quantity=self.position,
+            )
+            self.current_position_cost = initial_cost
+
+        # 策略与基准共用同一初始本金口径：现金加初始持仓市值。
+        self.initial_portfolio_capital = config.initial_cash + self.position * self.first_close
+
+        # 当前挂出的双向委托价；越出网格边界的方向不挂单。
+        self.buy_order: Decimal | None = None
+        self.sell_order: Decimal | None = None
+        self._place_orders(self.first_close)
+
+    # ---------- 委托管理 ----------
+
+    def _order_targets(self, reference_price: Decimal) -> tuple[Decimal, Decimal]:
+        if self.config.grid_mode == "price":
+            return reference_price - self.config.grid_step, reference_price + self.config.grid_step
+        return (
+            reference_price * (ONE - self.config.grid_step),
+            reference_price * (ONE + self.config.grid_step),
+        )
+
+    def _place_orders(self, reference_price: Decimal) -> None:
+        buy_target, sell_target = self._order_targets(reference_price)
+        self.buy_order = buy_target if buy_target >= self.config.lower_price else None
+        self.sell_order = sell_target if sell_target <= self.config.upper_price else None
+
+    # ---------- 费用与规模 ----------
+
+    def _commission(self, notional: Decimal) -> Decimal:
         if notional <= ZERO:
             return ZERO
-        return max(config.min_commission, notional * config.commission_rate)
+        return max(self.config.min_commission, notional * self.config.commission_rate)
 
-    def net_position_return(close_price: Decimal, cost_basis: Decimal) -> Decimal:
-        if position == 0 or cost_basis <= ZERO:
-            return ZERO
-        execution_price = close_price * (ONE - config.slippage_rate)
-        notional = execution_price * position
-        exit_fees = commission(notional) + notional * config.stamp_duty_rate
-        return (notional - exit_fees) / cost_basis - ONE
+    def _trade_quantity(self, target_price: Decimal, side: str) -> int:
+        """返回该委托可成交的股数；按金额模式凑不足一手时返回 0 表示无法成交。"""
 
-    def append_trade(
+        if self.config.trade_mode == "quantity":
+            return self.config.quantity_per_trade
+        slippage = self.config.slippage_rate
+        execution_price = target_price * (ONE + slippage if side == "buy" else ONE - slippage)
+        if execution_price <= ZERO:
+            return 0
+        lots = int(self.config.amount_per_trade // (execution_price * LOT_SIZE))
+        return lots * LOT_SIZE
+
+    # ---------- 成交处理 ----------
+
+    def _append_trade(
+        self,
         *,
         timestamp: int,
         side: str,
-        reason: str,
         grid_level: Decimal,
         execution_price: Decimal,
         quantity: int,
@@ -168,13 +229,13 @@ def run_grid_backtest(
         stamp_duty: Decimal,
         trade_realized_pnl: Decimal,
     ) -> None:
-        if len(trade_details) >= max_trade_details:
+        if len(self.trade_details) >= self.max_trade_details:
             return
-        trade_details.append(
+        self.trade_details.append(
             {
                 "time": timestamp,
                 "side": side,
-                "reason": reason,
+                "reason": "grid_buy" if side == "buy" else "grid_sell",
                 "grid_level": _number(grid_level),
                 "execution_price": _number(execution_price),
                 "quantity": quantity,
@@ -182,43 +243,41 @@ def run_grid_backtest(
                 "commission": _number(commission_fee),
                 "stamp_duty": _number(stamp_duty),
                 "total_fee": _number(commission_fee + stamp_duty),
-                "cash_after": _number(cash),
-                "position_after": position,
+                "cash_after": _number(self.cash),
+                "position_after": self.position,
                 "realized_pnl": _number(trade_realized_pnl),
             }
         )
 
-    def buy(timestamp: int, level: Decimal, reason: str) -> bool:
-        nonlocal buy_count, cash, grid_trade_count, position, total_fees, transaction_count
-        nonlocal current_position_cost, turnover_notional
-        execution_price = level * (ONE + config.slippage_rate)
-        notional = execution_price * config.quantity_per_grid
-        commission_fee = commission(notional)
-        total_cost = notional + commission_fee
-        if total_cost > cash:
+    def _buy(self, timestamp: int, level: Decimal) -> bool:
+        quantity = self._trade_quantity(level, "buy")
+        if quantity <= 0:
             return False
-        cash -= total_cost
-        position += config.quantity_per_grid
-        inventory.append(InventoryLot(config.quantity_per_grid, total_cost / config.quantity_per_grid))
-        capital_turnover_tracker.record_buy(
+        execution_price = level * (ONE + self.config.slippage_rate)
+        notional = execution_price * quantity
+        commission_fee = self._commission(notional)
+        total_cost = notional + commission_fee
+        if total_cost > self.cash:
+            return False
+        self.cash -= total_cost
+        self.position += quantity
+        self.inventory.append(InventoryLot(quantity, total_cost / quantity))
+        self.capital_turnover_tracker.record_buy(
             timestamp=timestamp,
             notional=notional,
-            quantity=config.quantity_per_grid,
+            quantity=quantity,
         )
-        current_position_cost += total_cost
-        transaction_count += 1
-        buy_count += 1
-        if reason == "grid_buy":
-            grid_trade_count += 1
-        total_fees += commission_fee
-        turnover_notional += notional
-        append_trade(
+        self.current_position_cost += total_cost
+        self.transaction_count += 1
+        self.buy_count += 1
+        self.total_fees += commission_fee
+        self.turnover_notional += notional
+        self._append_trade(
             timestamp=timestamp,
             side="buy",
-            reason=reason,
             grid_level=level,
             execution_price=execution_price,
-            quantity=config.quantity_per_grid,
+            quantity=quantity,
             notional=notional,
             commission_fee=commission_fee,
             stamp_duty=ZERO,
@@ -226,45 +285,41 @@ def run_grid_backtest(
         )
         return True
 
-    def sell(timestamp: int, level: Decimal) -> bool:
-        nonlocal cash, grid_trade_count, position, realized_pnl, sell_count, total_fees
-        nonlocal current_position_cost, transaction_count, turnover_notional
-        quantity = config.quantity_per_grid
-        if position < quantity:
+    def _sell(self, timestamp: int, level: Decimal) -> bool:
+        quantity = self._trade_quantity(level, "sell")
+        if quantity <= 0 or self.position < quantity:
             return False
-        execution_price = level * (ONE - config.slippage_rate)
+        execution_price = level * (ONE - self.config.slippage_rate)
         notional = execution_price * quantity
-        commission_fee = commission(notional)
-        stamp_duty = notional * config.stamp_duty_rate
+        commission_fee = self._commission(notional)
+        stamp_duty = notional * self.config.stamp_duty_rate
         remaining = quantity
         cost_basis = ZERO
         while remaining:
-            lot = inventory[0]
+            lot = self.inventory[0]
             consumed = min(remaining, lot.quantity)
             cost_basis += lot.unit_cost * consumed
             lot.quantity -= consumed
             remaining -= consumed
             if lot.quantity == 0:
-                inventory.popleft()
+                self.inventory.popleft()
         net_proceeds = notional - commission_fee - stamp_duty
         trade_realized_pnl = net_proceeds - cost_basis
-        capital_turnover_tracker.record_sell(timestamp=timestamp, quantity=quantity)
-        cash += net_proceeds
-        position -= quantity
-        current_position_cost -= cost_basis
-        if position == 0:
+        self.capital_turnover_tracker.record_sell(timestamp=timestamp, quantity=quantity)
+        self.cash += net_proceeds
+        self.position -= quantity
+        self.current_position_cost -= cost_basis
+        if self.position == 0:
             # Decimal 单价分摊可能留下极小尾差，完全清仓时强制归零。
-            current_position_cost = ZERO
-        realized_pnl += trade_realized_pnl
-        transaction_count += 1
-        grid_trade_count += 1
-        sell_count += 1
-        total_fees += commission_fee + stamp_duty
-        turnover_notional += notional
-        append_trade(
+            self.current_position_cost = ZERO
+        self.realized_pnl += trade_realized_pnl
+        self.transaction_count += 1
+        self.sell_count += 1
+        self.total_fees += commission_fee + stamp_duty
+        self.turnover_notional += notional
+        self._append_trade(
             timestamp=timestamp,
             side="sell",
-            reason="grid_sell",
             grid_level=level,
             execution_price=execution_price,
             quantity=quantity,
@@ -275,139 +330,137 @@ def run_grid_backtest(
         )
         return True
 
-    initial_quantity = (config.grid_count - grid_index) * config.quantity_per_grid
-    initial_execution_price = first_close * (ONE + config.slippage_rate)
-    initial_notional = initial_execution_price * initial_quantity
-    initial_commission = commission(initial_notional)
-    if initial_notional + initial_commission > cash:
-        required = initial_notional + initial_commission
-        raise GridBacktestError(f"初始资金不足以建仓，至少需要 {required:.2f}")
-    cash -= initial_notional + initial_commission
-    position = initial_quantity
-    inventory.append(
-        InventoryLot(initial_quantity, (initial_notional + initial_commission) / initial_quantity)
-    )
-    capital_turnover_tracker.record_buy(
-        timestamp=first_bar["time"],
-        notional=initial_notional,
-        quantity=initial_quantity,
-    )
-    current_position_cost = initial_notional + initial_commission
-    transaction_count = 1
-    buy_count = 1
-    total_fees = initial_commission
-    turnover_notional = initial_notional
-    append_trade(
-        timestamp=first_bar["time"],
-        side="buy",
-        reason="initial_position",
-        grid_level=first_close,
-        execution_price=initial_execution_price,
-        quantity=initial_quantity,
-        notional=initial_notional,
-        commission_fee=initial_commission,
-        stamp_duty=ZERO,
-        trade_realized_pnl=ZERO,
-    )
+    # ---------- 行情驱动 ----------
 
-    equity_curve = []
-    peak_equity = ZERO
-    max_drawdown = ZERO
+    def _process_segment(self, timestamp: int, start_price: Decimal, end_price: Decimal) -> None:
+        if end_price < start_price:
+            # 价格向下移动，逐档触及买入委托；成交后以委托价为新基准重新挂单。
+            while self.buy_order is not None and end_price <= self.buy_order < start_price:
+                filled_level = self.buy_order
+                if self._buy(timestamp, filled_level):
+                    self._place_orders(filled_level)
+                else:
+                    self.skipped_order_count += 1
+                    break
+        elif end_price > start_price:
+            # 价格向上移动，逐档触及卖出委托。
+            while self.sell_order is not None and start_price < self.sell_order <= end_price:
+                filled_level = self.sell_order
+                if self._sell(timestamp, filled_level):
+                    self._place_orders(filled_level)
+                else:
+                    self.skipped_order_count += 1
+                    break
 
-    def record_equity(bar: dict) -> None:
-        nonlocal max_drawdown, peak_equity
-        cost_basis = current_position_cost
-        position_value = position * bar["close"]
-        strategy_value = cash + position_value
-        benchmark_value = config.initial_cash * bar["close"] / first_close
-        peak_equity = max(peak_equity, strategy_value)
-        if peak_equity > ZERO:
-            drawdown = (peak_equity - strategy_value) / peak_equity
-            max_drawdown = max(max_drawdown, drawdown)
-        equity_curve.append(
+    def _net_position_return(self, close_price: Decimal) -> Decimal:
+        """按当前收盘价立即清仓（含滑点与卖出费用）相对持仓成本的净收益率。"""
+
+        if self.position == 0 or self.current_position_cost <= ZERO:
+            return ZERO
+        execution_price = close_price * (ONE - self.config.slippage_rate)
+        notional = execution_price * self.position
+        exit_fees = self._commission(notional) + notional * self.config.stamp_duty_rate
+        return (notional - exit_fees) / self.current_position_cost - ONE
+
+    def _record_equity(self, bar: dict) -> None:
+        position_value = self.position * bar["close"]
+        strategy_value = self.cash + position_value
+        benchmark_value = self.initial_portfolio_capital * bar["close"] / self.first_close
+        self.peak_equity = max(self.peak_equity, strategy_value)
+        if self.peak_equity > ZERO:
+            drawdown = (self.peak_equity - strategy_value) / self.peak_equity
+            self.max_drawdown = max(self.max_drawdown, drawdown)
+        self.equity_curve.append(
             {
                 "time": bar["time"],
                 "close": _number(bar["close"]),
                 "strategy_value": _number(strategy_value),
                 "benchmark_value": _number(benchmark_value),
-                "position": position,
+                "position": self.position,
                 "position_value": _number(position_value),
-                "cash": _number(cash),
-                "position_pnl_ratio": _number(net_position_return(bar["close"], cost_basis)),
+                "cash": _number(self.cash),
+                "position_pnl_ratio": _number(self._net_position_return(bar["close"])),
             }
         )
 
-    record_equity(first_bar)
-    previous_close = first_close
-    for bar in normalized_bars[1:]:
-        path = (
-            [previous_close, bar["open"], bar["low"], bar["high"], bar["close"]]
-            if bar["close"] >= bar["open"]
-            else [previous_close, bar["open"], bar["high"], bar["low"], bar["close"]]
-        )
-        for start_price, end_price in zip(path, path[1:]):
-            if end_price > start_price:
-                while grid_index < config.grid_count:
-                    boundary = levels[grid_index + 1]
-                    if not (start_price < boundary <= end_price):
-                        break
-                    if not sell(bar["time"], boundary):
-                        skipped_order_count += 1
-                        break
-                    grid_index += 1
-            elif end_price < start_price:
-                while grid_index > 0:
-                    boundary = levels[grid_index]
-                    if not (end_price <= boundary < start_price):
-                        break
-                    if not buy(bar["time"], boundary, "grid_buy"):
-                        skipped_order_count += 1
-                        break
-                    grid_index -= 1
-        record_equity(bar)
-        previous_close = bar["close"]
+    def run(self) -> dict:
+        first_bar = self.bars[0]
+        self._record_equity(first_bar)
+        previous_close = self.first_close
 
-    final_value = cash + position * normalized_bars[-1]["close"]
-    total_return = final_value / config.initial_cash - ONE
-    benchmark_return = normalized_bars[-1]["close"] / first_close - ONE
-    remaining_cost = current_position_cost
-    unrealized_pnl = position * normalized_bars[-1]["close"] - remaining_cost
-    capital_turnover = capital_turnover_tracker.calculate(
-        start_timestamp=normalized_bars[0]["time"],
-        end_timestamp=normalized_bars[-1]["time"],
-        total_profit=final_value - config.initial_cash,
-    )
-    return {
-        "grid_levels": [_number(level) for level in levels],
-        "equity_curve": equity_curve,
-        "trades": trade_details,
-        "trades_truncated": transaction_count > len(trade_details),
-        "metrics": {
-            "initial_cash": _number(config.initial_cash),
-            "ending_cash": _number(cash),
-            "ending_position": position,
-            "final_value": _number(final_value),
-            "total_return": _number(total_return),
-            "capital_turnover_value": _number(capital_turnover.capital_turnover_value),
-            "capital_return": _number(capital_turnover.capital_return),
-            "annualized_return": _number(
-                _annualized_return(total_return, normalized_bars[0]["time"], normalized_bars[-1]["time"])
-            ),
-            "max_drawdown": _number(max_drawdown),
-            "benchmark_return": _number(benchmark_return),
-            "excess_return": _number(total_return - benchmark_return),
-            "realized_pnl": _number(realized_pnl),
-            "unrealized_pnl": _number(unrealized_pnl),
-            "total_fees": _number(total_fees),
-            "turnover": _number(turnover_notional / config.initial_cash),
-            "transaction_count": transaction_count,
-            "grid_trade_count": grid_trade_count,
-            "buy_count": buy_count,
-            "sell_count": sell_count,
-            "skipped_order_count": skipped_order_count,
-            "initial_position": initial_quantity,
-            "grid_step": _number(grid_step),
-            "first_price": _number(first_close),
-            "last_price": _number(normalized_bars[-1]["close"]),
-        },
-    }
+        for bar in self.bars[1:]:
+            # K 线内真实路径不可知：阳线按开→低→高→收、阴线按开→高→低→收近似。
+            path = (
+                [previous_close, bar["open"], bar["low"], bar["high"], bar["close"]]
+                if bar["close"] >= bar["open"]
+                else [previous_close, bar["open"], bar["high"], bar["low"], bar["close"]]
+            )
+            for start_price, end_price in zip(path, path[1:]):
+                self._process_segment(bar["time"], start_price, end_price)
+            self._record_equity(bar)
+            previous_close = bar["close"]
+
+        last_bar = self.bars[-1]
+        final_value = self.cash + self.position * last_bar["close"]
+        total_return = final_value / self.initial_portfolio_capital - ONE
+        benchmark_return = last_bar["close"] / self.first_close - ONE
+        unrealized_pnl = self.position * last_bar["close"] - self.current_position_cost
+        capital_turnover = self.capital_turnover_tracker.calculate(
+            start_timestamp=first_bar["time"],
+            end_timestamp=last_bar["time"],
+            total_profit=final_value - self.initial_portfolio_capital,
+        )
+        return {
+            "open_orders": {
+                "buy": None if self.buy_order is None else _number(self.buy_order),
+                "sell": None if self.sell_order is None else _number(self.sell_order),
+            },
+            "equity_curve": self.equity_curve,
+            "trades": self.trade_details,
+            "trades_truncated": self.transaction_count > len(self.trade_details),
+            "metrics": {
+                "initial_cash": _number(self.config.initial_cash),
+                "ending_cash": _number(self.cash),
+                "ending_position": self.position,
+                "final_value": _number(final_value),
+                "total_return": _number(total_return),
+                "capital_turnover_value": _number(capital_turnover.capital_turnover_value),
+                "capital_return": _number(capital_turnover.capital_return),
+                "annualized_return": _number(
+                    _annualized_return(total_return, first_bar["time"], last_bar["time"])
+                ),
+                "max_drawdown": _number(self.max_drawdown),
+                "benchmark_return": _number(benchmark_return),
+                "excess_return": _number(total_return - benchmark_return),
+                "realized_pnl": _number(self.realized_pnl),
+                "unrealized_pnl": _number(unrealized_pnl),
+                "total_fees": _number(self.total_fees),
+                "turnover": _number(self.turnover_notional / self.initial_portfolio_capital),
+                "transaction_count": self.transaction_count,
+                "grid_trade_count": self.buy_count + self.sell_count,
+                "buy_count": self.buy_count,
+                "sell_count": self.sell_count,
+                "skipped_order_count": self.skipped_order_count,
+                "initial_position": self.config.initial_position,
+                "first_price": _number(self.first_close),
+                "last_price": _number(last_bar["close"]),
+            },
+        }
+
+
+def run_grid_backtest(
+    bars: list[dict],
+    config: GridBacktestConfig,
+    *,
+    max_trade_details: int = 2000,
+) -> dict:
+    """运行一买一卖动态委托循环网格回测。"""
+
+    if max_trade_details < 0:
+        raise GridBacktestError("成交明细上限不能小于 0")
+    _validate_config(config)
+    normalized_bars = _validate_bars(bars)
+    first_close = normalized_bars[0]["close"]
+    if not config.lower_price <= first_close <= config.upper_price:
+        raise GridBacktestError("首根收盘价必须位于网格上下界之间")
+    return _GridSession(normalized_bars, config, max_trade_details).run()

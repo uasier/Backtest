@@ -20,6 +20,64 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  analytics-db:
+    image: postgres:15.18-alpine
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: ${UMAMI_DATABASE_PASSWORD:-change-me-to-a-random-database-password}
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - umami_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  analytics:
+    image: ghcr.io/umami-software/umami:3.1.0
+    init: true
+    depends_on:
+      analytics-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DATABASE_PASSWORD:-change-me-to-a-random-database-password}@analytics-db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:-change-me-to-a-random-app-secret}
+    ports:
+      - "127.0.0.1:${ANALYTICS_PORT:-40002}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/heartbeat"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *default-logging
+
+  analytics-init:
+    image: node:22.22.0-alpine
+    profiles: ["bootstrap"]
+    depends_on:
+      analytics:
+        condition: service_healthy
+    command: ["node", "/opt/backtest/scripts/init-umami.mjs"]
+    environment:
+      UMAMI_INTERNAL_URL: http://analytics:3000
+      UMAMI_ADMIN_USERNAME: ${UMAMI_ADMIN_USERNAME:-admin}
+      UMAMI_ADMIN_PASSWORD: ${UMAMI_ADMIN_PASSWORD:-change-me-to-a-random-admin-password}
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-00000000-0000-4000-8000-000000000001}
+      UMAMI_WEBSITE_NAME: ${UMAMI_WEBSITE_NAME:-Backtest 全站}
+      UMAMI_WEBSITE_DOMAIN: ${UMAMI_WEBSITE_DOMAIN:-localhost}
+    volumes:
+      - ./scripts/init-umami.mjs:/opt/backtest/scripts/init-umami.mjs:ro
+    restart: "no"
+    logging: *default-logging
+
   backend:
     build:
       context: .
@@ -59,7 +117,13 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    environment:
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-00000000-0000-4000-8000-000000000001}
+      NGINX_ENVSUBST_FILTER: ^UMAMI_WEBSITE_ID$
     ports:
       - "${FRONTEND_PORT:-40000}:80"
     restart: unless-stopped
     logging: *default-logging
+
+volumes:
+  umami_postgres_data:

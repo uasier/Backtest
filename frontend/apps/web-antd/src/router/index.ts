@@ -7,6 +7,7 @@ import {
 import { resetStaticRoutes } from '@vben/utils';
 
 import { createRouterGuard } from './guard';
+import { setupPageAnalytics } from './page-analytics';
 import { routes } from './routes';
 
 /**
@@ -33,5 +34,7 @@ const resetRoutes = () => resetStaticRoutes(router, routes);
 
 // 创建路由守卫
 createRouterGuard(router);
+// 所有成功页面导航统一记录，统计服务故障不会影响路由。
+setupPageAnalytics(router);
 
 export { resetRoutes, router };

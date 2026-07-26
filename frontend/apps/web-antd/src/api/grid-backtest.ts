@@ -10,10 +10,15 @@ import type { TradingFeeValues } from './trading-fees';
 import { requestClient } from '#/api/request';
 
 export interface GridBacktestDefaults extends TradingFeeValues {
-  grid_count: number;
+  amount_per_trade: number;
+  grid_mode: 'percent' | 'price';
   initial_cash: number;
+  initial_position: number;
   lower_price: number;
-  quantity_per_grid: number;
+  percent_step: number;
+  price_step: number;
+  quantity_per_trade: number;
+  trade_mode: 'amount' | 'quantity';
   upper_price: number;
 }
 
@@ -35,14 +40,19 @@ export interface GridBacktestCoverage {
 }
 
 export interface GridBacktestRequest {
+  amount_per_trade?: number;
   end: string;
-  grid_count: number;
+  grid_mode: 'percent' | 'price';
   initial_cash: number;
-  interval: 'auto' | KlineInterval;
+  initial_position: number;
+  interval?: 'auto' | KlineInterval;
   lower_price: number;
-  quantity_per_grid: number;
+  percent_step?: number;
+  price_step?: number;
+  quantity_per_trade?: number;
   start: string;
   symbol: string;
+  trade_mode: 'amount' | 'quantity';
   upper_price: number;
 }
 
@@ -59,7 +69,6 @@ export interface GridBacktestMetrics {
   excess_return: number;
   final_value: number;
   first_price: number;
-  grid_step: number;
   grid_trade_count: number;
   initial_cash: number;
   initial_position: number;
@@ -95,11 +104,17 @@ export interface GridBacktestTrade {
   position_after: number;
   quantity: number;
   realized_pnl: number;
-  reason: 'grid_buy' | 'grid_sell' | 'initial_position';
+  reason: 'grid_buy' | 'grid_sell';
   side: 'buy' | 'sell';
   stamp_duty: number;
   time: number;
   total_fee: number;
+}
+
+/** 回测结束时仍在挂着的双向委托价；越出网格边界的方向为 null。 */
+export interface GridBacktestOpenOrders {
+  buy: null | number;
+  sell: null | number;
 }
 
 export interface GridBacktestResult {
@@ -109,11 +124,11 @@ export interface GridBacktestResult {
   equity_curve: GridBacktestEquityPoint[];
   exchange: string;
   execution_assumption: string;
-  grid_levels: number[];
   interval: KlineInterval;
   max_bars: number;
   metrics: GridBacktestMetrics;
   name: string;
+  open_orders: GridBacktestOpenOrders;
   start: string;
   symbol: string;
   trades: GridBacktestTrade[];

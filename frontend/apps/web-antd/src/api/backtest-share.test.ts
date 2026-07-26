@@ -41,10 +41,13 @@ describe('回测快照 API', () => {
 
     await createGridBacktestShareApi({
       ...common,
-      grid_count: 10,
+      grid_mode: 'price',
+      initial_position: 0,
       interval: '1d',
       lower_price: 80,
-      quantity_per_grid: 100,
+      price_step: 2,
+      quantity_per_trade: 100,
+      trade_mode: 'quantity',
       upper_price: 120,
     });
     await createDipBuyBacktestShareApi({

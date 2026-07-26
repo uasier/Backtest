@@ -1,5 +1,9 @@
 import type { BacktestShareCreated } from './backtest-share';
-import type { DipBuyBacktestResult } from './dip-buy-backtest';
+import type {
+  AddSizingRequest,
+  DipBuyBacktestResult,
+  DownAddSizingDefaults,
+} from './dip-buy-backtest';
 import type {
   BacktestKlineSnapshot,
   KlineCoverage,
@@ -9,10 +13,10 @@ import type { TradingFeeValues } from './trading-fees';
 
 import { requestClient } from '#/api/request';
 
-export interface PositionLossBacktestDefaults extends TradingFeeValues {
+export interface PositionLossBacktestDefaults
+  extends DownAddSizingDefaults, TradingFeeValues {
   initial_cash: number;
   position_loss_threshold: number;
-  quantity_per_add: number;
   strategy_type: 'position_loss';
   take_profit_threshold: number;
 }
@@ -30,15 +34,17 @@ export interface PositionLossBacktestCoverage {
   trading_fee_source: 'system' | 'user';
 }
 
-export interface PositionLossBacktestRequest {
+export interface PositionLossBacktestRequestBase {
   end: string;
   initial_cash: number;
   position_loss_threshold: number;
-  quantity_per_add: number;
   start: string;
   symbol: string;
   take_profit_threshold: number;
 }
+
+export type PositionLossBacktestRequest = AddSizingRequest &
+  PositionLossBacktestRequestBase;
 
 export type PositionLossBacktestResult = DipBuyBacktestResult;
 

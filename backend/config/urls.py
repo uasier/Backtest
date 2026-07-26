@@ -23,6 +23,7 @@ urlpatterns = [
     path("api/dip-buy-backtests/", include("apps.dip_buy_backtest.urls")),
     path("api/position-loss-backtests/", include("apps.dip_buy_backtest.position_loss_urls")),
     path("api/drawdown-buy-backtests/", include("apps.dip_buy_backtest.drawdown_buy_urls")),
+    path("api/drawdown-analyses/", include("apps.drawdown_analysis.urls")),
     path("api/public/backtest-shares/", include("apps.backtest_shares.urls")),
     path("api/trading-fees/", include("apps.trading_fees.urls")),
     path("api/", include("apps.metadata.urls")),

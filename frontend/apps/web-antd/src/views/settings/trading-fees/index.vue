@@ -137,7 +137,7 @@ onMounted(() => loadConfig());
         >
           <div>
             <div class="mb-2 flex items-center gap-3">
-              <div class="fee-icon">费</div>
+              <div class="fintech-header-icon">费</div>
               <h1 class="m-0 text-2xl font-bold text-foreground">
                 交易费用设置
               </h1>

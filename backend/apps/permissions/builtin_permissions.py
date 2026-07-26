@@ -7,6 +7,7 @@ from .builtin_permission_data.defaults import (  # noqa: F401
     ROLE_PRIORITY,
 )
 from .builtin_permission_data.dip_buy_backtest import DIP_BUY_BACKTEST_PERMISSIONS
+from .builtin_permission_data.drawdown_analysis import DRAWDOWN_ANALYSIS_PERMISSIONS
 from .builtin_permission_data.drawdown_buy_backtest import DRAWDOWN_BUY_BACKTEST_PERMISSIONS
 from .builtin_permission_data.grid_backtest import GRID_BACKTEST_PERMISSIONS
 from .builtin_permission_data.market_data import MARKET_DATA_PERMISSIONS
@@ -22,6 +23,7 @@ from .builtin_permission_data.trading_fees import TRADING_FEE_PERMISSIONS
 
 BUILTIN_PERMISSIONS = [
     *DIP_BUY_BACKTEST_PERMISSIONS,
+    *DRAWDOWN_ANALYSIS_PERMISSIONS,
     *DRAWDOWN_BUY_BACKTEST_PERMISSIONS,
     *GRID_BACKTEST_PERMISSIONS,
     *MARKET_DATA_PERMISSIONS,

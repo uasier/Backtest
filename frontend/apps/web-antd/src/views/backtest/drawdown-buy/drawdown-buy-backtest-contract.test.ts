@@ -30,6 +30,9 @@ describe('回撤买入独立页面契约', () => {
     expect(routes).toContain("path: '/backtest/drawdown-buy'");
     expect(routes).toContain("permissionCode: 'backtest:drawdown-buy:view'");
     expect(sharedPage).toContain('回撤买入档位（%）');
+    expect(sharedPage).toContain('每次加仓金额（元）');
+    expect(sharedPage).toContain('固定金额与固定数量互斥');
+    expect(sharedPage).toContain('amount_per_add');
     expect(sharedPage).toContain('累计净收益清仓阈值（%）');
     expect(sharedPage).toContain('本轮最高收盘价');
     expect(sharedPage).toContain('drawdown_threshold');

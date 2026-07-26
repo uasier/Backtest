@@ -36,6 +36,7 @@ class MetadataApiTests(TestCase):
                 "DipBuyBacktest",
                 "PositionLossBacktest",
                 "DrawdownBuyBacktest",
+                "DrawdownAnalysis",
                 "TradingFeeSettings",
                 "System",
             ],
@@ -45,6 +46,7 @@ class MetadataApiTests(TestCase):
         self.assertIn("DipBuyBacktest", menu_names)
         self.assertIn("PositionLossBacktest", menu_names)
         self.assertIn("DrawdownBuyBacktest", menu_names)
+        self.assertIn("DrawdownAnalysis", menu_names)
         self.assertIn("TradingFeeSettings", menu_names)
         self.assertIn("System", menu_names)
         self.assertIn("UserManage", menu_names)
@@ -67,6 +69,7 @@ class MetadataApiTests(TestCase):
                 "DipBuyBacktest",
                 "PositionLossBacktest",
                 "DrawdownBuyBacktest",
+                "DrawdownAnalysis",
                 "TradingFeeSettings",
             ],
         )

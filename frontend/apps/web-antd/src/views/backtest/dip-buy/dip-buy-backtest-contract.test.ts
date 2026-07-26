@@ -45,6 +45,12 @@ describe('跌幅加仓回测页面契约', () => {
     expect(api).not.toContain('utilized_capital_return: number;');
     expect(page).toContain('当日下跌阈值（%）');
     expect(page).toContain('整体浮盈清仓阈值（%）');
+    expect(page).toContain('每次加仓方式');
+    expect(page).toContain('固定金额与固定数量互斥');
+    expect(page).toContain('每次加仓金额（元）');
+    expect(page).toContain('amount_per_add');
+    expect(page).toContain('quantity_per_add');
+    expect(page).toContain('function addSizingPayload()');
     expect(page).toContain('执行时后端按当前账号重新读取');
     expect(page).toContain('本次实际采用');
     expect(page).toContain('data.trading_fees');

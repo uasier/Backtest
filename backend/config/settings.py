@@ -158,6 +158,7 @@ INSTALLED_APPS = [
     "apps.market_data",
     "apps.grid_backtest",
     "apps.dip_buy_backtest",
+    "apps.drawdown_analysis",
     "apps.backtest_shares",
     "apps.trading_fees",
 ]

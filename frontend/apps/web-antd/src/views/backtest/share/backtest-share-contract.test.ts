@@ -66,6 +66,48 @@ describe('公开回测快照分享契约', () => {
     expect(drawdownPage).toContain('strategy-type="drawdown"');
   });
 
+  it('页头展示可直接访问的 GitHub 项目地址', () => {
+    const page = readSource('index.vue');
+
+    expect(page).toContain(
+      "const PROJECT_REPOSITORY_URL = 'https://github.com/uasier/Backtest';",
+    );
+    expect(page).toContain(':href="PROJECT_REPOSITORY_URL"');
+    expect(page).toContain('github.com/uasier/Backtest');
+    expect(page).toContain('target="_blank"');
+    expect(page).toContain('rel="noopener noreferrer"');
+    expect(page).toContain('在 GitHub 查看 Backtest 项目（在新窗口打开）');
+    expect(page).toContain('focus-visible:ring-ring');
+    expect(page).toContain('sm:w-auto');
+    expect(page).toContain('<Github');
+    expect(page).toContain('<ExternalLink');
+    expect(page.indexOf(':href="PROJECT_REPOSITORY_URL"')).toBeLessThan(
+      page.indexOf('v-if="loading"'),
+    );
+  });
+
+  it('分享页由全站统计统一记录且不发送令牌', () => {
+    const page = readSource('index.vue');
+    const analytics = readSource('../../../router/page-analytics.ts');
+    const router = readSource('../../../router/index.ts');
+
+    expect(page).not.toContain('trackPublicBacktestShareVisit');
+    expect(router).toContain(
+      "import { setupPageAnalytics } from './page-analytics';",
+    );
+    expect(router).toContain('setupPageAnalytics(router);');
+    expect(analytics).toContain("PublicBacktestShare: '/backtest/share'");
+    expect(analytics).toContain("FallbackNotFound: '/404'");
+    expect(analytics).toContain(
+      "const ANALYTICS_CONFIG_PATH = '/analytics/site-config.json';",
+    );
+    expect(analytics).toContain(
+      "const ANALYTICS_SCRIPT_PATH = '/analytics/script.js';",
+    );
+    expect(analytics).toContain("script.dataset.autoTrack = 'false';");
+    expect(analytics).not.toContain('route.params');
+  });
+
   it('分享按钮使用服务端令牌生成链接并保留复制回退', () => {
     const button = readSource('backtest-share-button.vue');
 

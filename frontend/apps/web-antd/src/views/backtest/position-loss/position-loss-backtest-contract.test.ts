@@ -29,6 +29,9 @@ describe('持仓亏损加仓独立页面契约', () => {
     expect(routes).toContain("path: '/backtest/position-loss'");
     expect(routes).toContain("permissionCode: 'backtest:position-loss:view'");
     expect(sharedPage).toContain('持仓净亏损分档（%）');
+    expect(sharedPage).toContain('基础建仓/每次加仓金额（元）');
+    expect(sharedPage).toContain('固定金额与固定数量互斥');
+    expect(sharedPage).toContain('amount_per_add');
     expect(sharedPage).toContain('资金周转值');
     expect(sharedPage).toContain('资金收益率');
     expect(sharedPage).toContain('各批买入成交额×持有自然日÷回测总自然日');

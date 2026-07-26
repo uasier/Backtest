@@ -20,6 +20,7 @@ import { router } from './router';
 
 import './styles/filter.css';
 import './styles/modal.css';
+import './styles/design-system.css';
 
 function runWhenIdle(callback: () => void) {
   const idleCallback = (

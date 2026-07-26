@@ -21,9 +21,17 @@ class DownAddBacktestRequestSerializer(SymbolSerializer):
         help_text="整体持仓预计净收益清仓比例",
     )
     quantity_per_add = serializers.IntegerField(
+        required=False,
         min_value=100,
         max_value=100_000_000,
         help_text="每个触发档位买入的股数或份数，必须是 100 的整数倍",
+    )
+    amount_per_add = serializers.DecimalField(
+        required=False,
+        max_digits=24,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        help_text="每个触发档位的证券成交金额，按实际买入价向下换算为整手",
     )
     initial_cash = serializers.DecimalField(
         max_digits=24,
@@ -40,6 +48,15 @@ class DownAddBacktestRequestSerializer(SymbolSerializer):
     def validate(self, attrs):
         if attrs["start"] > attrs["end"]:
             raise serializers.ValidationError({"end": "结束日期不能早于开始日期"})
+        quantity = attrs.get("quantity_per_add")
+        amount = attrs.get("amount_per_add")
+        if (quantity is None) == (amount is None):
+            raise serializers.ValidationError(
+                {
+                    "amount_per_add": "每次加仓数量与每次加仓金额必须且只能设置一个",
+                    "quantity_per_add": "每次加仓数量与每次加仓金额必须且只能设置一个",
+                }
+            )
         return attrs
 
 
