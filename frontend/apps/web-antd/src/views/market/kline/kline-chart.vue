@@ -180,11 +180,11 @@ onMounted(() => {
   });
   candleSeries = chart.addSeries(CandlestickSeries, {
     borderVisible: false,
-    downColor: '#dc2626',
+    downColor: '#ef4444',
     priceLineVisible: true,
-    upColor: '#16a34a',
-    wickDownColor: '#dc2626',
-    wickUpColor: '#16a34a',
+    upColor: '#10b981',
+    wickDownColor: '#ef4444',
+    wickUpColor: '#10b981',
   });
   volumeSeries = chart.addSeries(HistogramSeries, {
     lastValueVisible: false,

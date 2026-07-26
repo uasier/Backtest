@@ -43,6 +43,10 @@ describe('网格回测页面契约', () => {
     expect(api).toContain('capital_return: number;');
     expect(api).not.toContain('capital_utilization: number;');
     expect(api).not.toContain('utilized_capital_return: number;');
+    expect(api).toContain('open_orders: GridBacktestOpenOrders;');
+    expect(api).not.toContain('grid_count');
+    expect(api).not.toContain('quantity_per_grid');
+    expect(api).not.toContain('grid_levels');
     expect(page).toContain('prepareBacktestMarketData');
     expect(page).toContain('prepareGridBacktestMarketDataApi');
     expect(page).toContain('导入/更新并加载');
@@ -63,7 +67,7 @@ describe('网格回测页面契约', () => {
     expect(page).toContain('data.trading_fees');
     expect(page).toContain('onActivated(refreshTradingFees)');
     expect(page.match(/\sdisabled\s/g)).toHaveLength(4);
-    expect(page).toContain('策略权益与买入持有');
+    expect(page).toContain('权益与买入持有');
     expect(page).toContain('资金周转值');
     expect(page).toContain('资金收益率');
     expect(page).toContain('各批买入成交额×持有自然日÷回测总自然日');
@@ -75,5 +79,16 @@ describe('网格回测页面契约', () => {
     expect(page).toContain('成交明细');
     expect(page).toContain('回测假设与数据限制');
     expect(page).toContain(':is-dark="isDark"');
+    // 四步操作指引：步骤条、首笔委托预览、运行按钮禁用原因与期末挂单展示。
+    expect(page).toContain('<Steps');
+    expect(page).toContain(':current="currentStep"');
+    expect(page).toContain('导入行情');
+    expect(page).toContain('第 2 步 · 策略参数设置');
+    expect(page).toContain('第 3 步 · 开始网格回测');
+    expect(page).toContain('首笔双向委托预览');
+    expect(page).toContain('runDisabledReason');
+    expect(page).toContain('期末买入挂单');
+    expect(page).toContain('期末卖出挂单');
+    expect(page).toContain('result.open_orders.buy');
   });
 });

@@ -23,12 +23,22 @@ interface BacktestShareBase {
   token: string;
 }
 
+/** 历史快照可能保留旧版固定网格参数、缺少新版模式字段，仅用于公开页面展示。 */
+export interface GridBacktestShareParameters
+  extends Omit<GridBacktestRequest, 'grid_mode' | 'initial_position' | 'trade_mode'> {
+  grid_count?: number;
+  grid_mode?: GridBacktestRequest['grid_mode'];
+  initial_position?: number;
+  quantity_per_grid?: number;
+  trade_mode?: GridBacktestRequest['trade_mode'];
+}
+
 export interface GridBacktestShare extends BacktestShareBase {
   /** 网格快照实际执行的策略参数。 */
-  parameters: GridBacktestRequest;
+  parameters: GridBacktestShareParameters;
   /** 服务端冻结的完整网格回测表现。 */
   result: GridBacktestResult;
-  /** 固定价格网格策略标识。 */
+  /** 网格交易策略标识。 */
   strategy: 'grid';
 }
 

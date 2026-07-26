@@ -288,7 +288,7 @@ onUnmounted(() => {
         >
           <div>
             <div class="mb-2 flex items-center gap-3">
-              <div class="analysis-icon">析</div>
+              <div class="fintech-header-icon">析</div>
               <h1 class="m-0 text-2xl font-bold text-foreground">
                 回撤收益交易日分析
               </h1>
@@ -403,70 +403,70 @@ onUnmounted(() => {
 
       <template v-if="result">
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Card class="analysis-panel" :bordered="false">
+          <div class="stat-card-wrapper loss">
             <Statistic
               title="区间最大回撤"
               :precision="2"
               suffix="%"
               :value="result.metrics.max_drawdown * 100"
-              :value-style="{ color: '#dc2626' }"
+              :value-style="{ color: '#ef4444' }"
             />
-          </Card>
-          <Card class="analysis-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="候选买点"
               suffix="个"
               :value="result.metrics.buy_point_count"
             />
-          </Card>
-          <Card class="analysis-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper gain">
             <Statistic
               title="达到目标收益"
               suffix="个"
               :value="result.metrics.target_reached_count"
-              :value-style="{ color: '#16a34a' }"
+              :value-style="{ color: '#10b981' }"
             />
             <div class="mt-1 text-xs text-muted-foreground">
               达标率
               {{ formatPercent(result.metrics.target_reached_rate) }}
             </div>
-          </Card>
-          <Card class="analysis-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper loss">
             <Statistic
               title="尚未达标"
               suffix="个"
               :value="result.metrics.target_unreached_count"
-              :value-style="{ color: '#d97706' }"
+              :value-style="{ color: '#f59e0b' }"
             />
-          </Card>
-          <Card class="analysis-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="平均达标时间"
               suffix="个交易日"
               :value="formatDayMetric(result.metrics.average_trading_days)"
             />
-          </Card>
-          <Card class="analysis-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="中位达标时间"
               suffix="个交易日"
               :value="formatDayMetric(result.metrics.median_trading_days)"
             />
-          </Card>
-          <Card class="analysis-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper gain">
             <Statistic
               title="最短达标时间"
               suffix="个交易日"
               :value="formatDayMetric(result.metrics.min_trading_days)"
             />
-          </Card>
-          <Card class="analysis-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper loss">
             <Statistic
               title="最长达标时间"
               suffix="个交易日"
               :value="formatDayMetric(result.metrics.max_trading_days)"
             />
-          </Card>
+          </div>
         </div>
 
         <Alert

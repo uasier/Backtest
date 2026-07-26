@@ -522,8 +522,8 @@ function formatTradeNumber(trade: Record<string, any>, key: unknown) {
 }
 
 function returnColor(value: number) {
-  if (value > 0) return '#16a34a';
-  if (value < 0) return '#dc2626';
+  if (value > 0) return '#10b981';
+  if (value < 0) return '#ef4444';
   return undefined;
 }
 
@@ -543,7 +543,7 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
         >
           <div>
             <div class="mb-2 flex items-center gap-3">
-              <div class="strategy-icon">{{ strategyIcon }}</div>
+              <div class="fintech-header-icon">{{ strategyIcon }}</div>
               <h1 class="m-0 text-2xl font-bold text-foreground">
                 {{ pageTitle }}
               </h1>
@@ -830,8 +830,17 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
           :message="`本次实际采用${result.trading_fee_source === 'user' ? '我的交易费用' : '系统默认交易费用'}`"
           :description="tradingFeeSummary(result.trading_fees)"
         />
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Card class="strategy-panel" :bordered="false">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <div
+            class="stat-card-wrapper"
+            :class="
+              result.metrics.total_return > 0
+                ? 'gain'
+                : result.metrics.total_return < 0
+                  ? 'loss'
+                  : 'neutral'
+            "
+          >
             <Statistic
               title="策略总收益"
               :precision="2"
@@ -839,16 +848,25 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
               :value="result.metrics.total_return * 100"
               :value-style="{ color: returnColor(result.metrics.total_return) }"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="资金周转值"
               :precision="2"
               prefix="¥"
               :value="result.metrics.capital_turnover_value"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div
+            class="stat-card-wrapper"
+            :class="
+              result.metrics.capital_return > 0
+                ? 'gain'
+                : result.metrics.capital_return < 0
+                  ? 'loss'
+                  : 'neutral'
+            "
+          >
             <Statistic
               title="资金收益率"
               :precision="2"
@@ -858,17 +876,26 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
                 color: returnColor(result.metrics.capital_return),
               }"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper loss">
             <Statistic
               title="最大回撤"
               :precision="2"
               suffix="%"
               :value="result.metrics.max_drawdown * 100"
-              :value-style="{ color: '#dc2626' }"
+              :value-style="{ color: '#ef4444' }"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div
+            class="stat-card-wrapper"
+            :class="
+              result.metrics.excess_return > 0
+                ? 'gain'
+                : result.metrics.excess_return < 0
+                  ? 'loss'
+                  : 'neutral'
+            "
+          >
             <Statistic
               title="相对买入持有"
               :precision="2"
@@ -878,44 +905,44 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
                 color: returnColor(result.metrics.excess_return),
               }"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="期末资产"
               :precision="2"
               prefix="¥"
               :value="result.metrics.final_value"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="执行加仓"
               suffix="次"
               :value="result.metrics.executed_add_count"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="完成清仓周期"
               suffix="轮"
               :value="result.metrics.completed_cycle_count"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="总费用"
               :precision="2"
               prefix="¥"
               :value="result.metrics.total_fees"
             />
-          </Card>
-          <Card class="strategy-panel" :bordered="false">
+          </div>
+          <div class="stat-card-wrapper neutral">
             <Statistic
               title="期末持仓"
               suffix="股/份"
               :value="result.metrics.ending_position"
             />
-          </Card>
+          </div>
         </div>
         <p class="m-0 text-xs text-muted-foreground">
           资金周转口径：资金周转值＝各批买入成交额×持有自然日÷回测总自然日；买入日和卖出日均计入，期末持仓计至回测结束日。资金收益率＝总收益金额÷资金周转值。
@@ -1064,9 +1091,14 @@ function pendingSignalLabel(signal: DipBuyBacktestResult['pending_signal']) {
                 {{ formatDate(record[String(column.key)]) }}
               </template>
               <template v-else-if="column.key === 'side'">
-                <Tag :color="record.side === 'buy' ? 'green' : 'red'">
+                <span
+                  class="pill-tag"
+                  :class="
+                    record.side === 'buy' ? 'pill-tag-buy' : 'pill-tag-sell'
+                  "
+                >
                   {{ record.side === 'buy' ? '买入' : '卖出' }}
-                </Tag>
+                </span>
               </template>
               <template v-else-if="column.key === 'reason'">
                 {{ tradeReason(record) }}

@@ -24,13 +24,16 @@ describe('api/grid-backtest', () => {
     vi.mocked(requestClient.post).mockResolvedValue({});
     const payload = {
       end: '2026-07-20',
-      grid_count: 10,
+      grid_mode: 'price' as const,
       initial_cash: 100_000,
+      initial_position: 0,
       interval: '1d' as const,
       lower_price: 8,
-      quantity_per_grid: 100,
+      price_step: 1,
+      quantity_per_trade: 100,
       start: '2025-07-21',
       symbol: ' 600519 ',
+      trade_mode: 'quantity' as const,
       upper_price: 12,
     };
 

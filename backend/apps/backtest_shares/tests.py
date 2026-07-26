@@ -59,6 +59,7 @@ class BacktestShareApiTests(TestCase):
             username="share_member",
             password="Share-Member-2026!",
         )
+        permission_services.assign_roles_to_user(user=self.user, role_codes=["member"])
         self.client = APIClient()
         self.client.force_authenticate(self.user)
 
@@ -70,8 +71,10 @@ class BacktestShareApiTests(TestCase):
             "interval": "1d",
             "lower_price": "8",
             "upper_price": "12",
-            "grid_count": 4,
-            "quantity_per_grid": 100,
+            "grid_mode": "price",
+            "price_step": "1",
+            "trade_mode": "quantity",
+            "quantity_per_trade": 100,
             "initial_cash": "100000",
         }
 
@@ -183,11 +186,11 @@ class BacktestShareApiTests(TestCase):
 
         invalid = self.client.post(
             "/api/grid-backtests/shares/",
-            {**self.grid_payload(), "quantity_per_grid": 150},
+            {**self.grid_payload(), "quantity_per_trade": 150},
             format="json",
         )
         self.assertEqual(invalid.status_code, 400)
-        self.assertIn("quantity_per_grid", invalid.data)
+        self.assertIn("quantity_per_trade", invalid.data)
         self.assertEqual(BacktestShare.objects.count(), 0)
 
     def test_amount_sizing_share_only_saves_amount_field(self):
@@ -225,7 +228,7 @@ class BacktestShareApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["token"], str(share.token))
         self.assertEqual(response.data["strategy"], "grid")
-        self.assertEqual(response.data["parameters"]["grid_count"], 4)
+        self.assertEqual(response.data["parameters"]["price_step"], "1")
         self.assertEqual(response.data["result"]["metrics"]["total_return"], 0.1)
         self.assertEqual(len(response.data["result"]["equity_curve"]), 1)
         self.assertEqual(len(response.data["result"]["trades"]), 1)

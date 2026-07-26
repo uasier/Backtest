@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 
 from django.conf import settings
@@ -60,8 +61,13 @@ def grid_backtest_coverage(symbol: str, *, user=None) -> dict:
         "defaults": {
             "lower_price": round(min(close_prices) * 0.95, 4),
             "upper_price": round(max(close_prices) * 1.05, 4),
-            "grid_count": 10,
-            "quantity_per_grid": 100,
+            "grid_mode": "price",
+            "price_step": round(float(latest_close) * 0.02, 4) or 1.0,
+            "percent_step": 2.0,
+            "trade_mode": "quantity",
+            "quantity_per_trade": 100,
+            "amount_per_trade": 10000.0,
+            "initial_position": 0,
             "initial_cash": round(max(100_000, max(close_prices) * 100 * 10 * 1.1), 2),
             **trading_fees,
         },
@@ -96,11 +102,23 @@ def execute_grid_backtest(params: dict, *, user=None) -> dict:
         raise
     except DatasetError as exc:
         raise MarketDataNotReadyError(str(exc)) from exc
+
+    grid_mode = params["grid_mode"]
+    # 序列化器保证当前模式对应的字段一定存在；percent_step 以百分数传入，引擎使用小数比例。
+    grid_step = (
+        params["price_step"]
+        if grid_mode == "price"
+        else params["percent_step"] / Decimal("100")
+    )
     config = GridBacktestConfig(
         lower_price=params["lower_price"],
         upper_price=params["upper_price"],
-        grid_count=params["grid_count"],
-        quantity_per_grid=params["quantity_per_grid"],
+        grid_mode=grid_mode,
+        grid_step=grid_step,
+        trade_mode=params["trade_mode"],
+        quantity_per_trade=params.get("quantity_per_trade"),
+        amount_per_trade=params.get("amount_per_trade"),
+        initial_position=params["initial_position"],
         initial_cash=params["initial_cash"],
         commission_rate=trading_fees["commission_rate"],
         min_commission=trading_fees["min_commission"],
@@ -117,7 +135,7 @@ def execute_grid_backtest(params: dict, *, user=None) -> dict:
     if ohlc.get("method") == "minute_close_path_reconstruction":
         warnings.append("分钟 OHLC 由分钟收盘路径重建，并非交易所原始分钟开高低价。")
     if result["metrics"]["skipped_order_count"]:
-        warnings.append("部分网格订单因现金或持仓不足被跳过，请检查资金与参数。")
+        warnings.append("部分委托因现金不足、持仓不足或单笔金额不足一手被跳过，请检查资金与参数。")
     if result["trades_truncated"]:
         warnings.append("成交明细超过 2000 条，接口仅返回前 2000 条，统计指标仍包含全部成交。")
     instrument = metadata.get("instrument") or {}
@@ -130,7 +148,7 @@ def execute_grid_backtest(params: dict, *, user=None) -> dict:
         "interval": resolved_interval,
         "bar_count": len(bars),
         "max_bars": MAX_BARS,
-        "execution_assumption": "首根收盘建仓；阳线开→低→高→收，阴线开→高→低→收",
+        "execution_assumption": "以首根收盘价为基准挂一买一卖双向委托，成交后以成交价重挂；阳线按开→低→高→收、阴线按开→高→低→收模拟",
         "data_adjustment": (metadata.get("coverage") or {}).get("adjustment", "未复权"),
         "trading_fees": {field: float(value) for field, value in trading_fees.items()},
         "trading_fee_source": "user" if customized_fees else "system",

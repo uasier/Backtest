@@ -8,7 +8,7 @@ import { KLINE_INTERVAL_LABELS } from '../../market/kline/interval';
 export const STRATEGY_TITLES: Record<BacktestShareStrategy, string> = {
   daily_drop: '跌幅加仓自动交易回测',
   drawdown: '回撤买入自动交易回测',
-  grid: '固定价格网格回测',
+  grid: '网格交易回测',
   position_loss: '持仓亏损加仓自动交易回测',
 };
 
@@ -45,14 +45,17 @@ export function strategyParameterFields(
   ];
 
   if (share.strategy === 'grid') {
-    return [
+    const intervalVal = share.parameters.interval;
+    const intervalText =
+      !intervalVal || intervalVal === 'auto'
+        ? '自动选择'
+        : KLINE_INTERVAL_LABELS[intervalVal] || String(intervalVal);
+
+    const items: BacktestShareField[] = [
       ...common,
       {
         label: 'K 线周期',
-        value:
-          share.parameters.interval === 'auto'
-            ? '自动选择'
-            : KLINE_INTERVAL_LABELS[share.parameters.interval],
+        value: intervalText,
       },
       {
         label: '网格下界',
@@ -62,12 +65,27 @@ export function strategyParameterFields(
         label: '网格上界',
         value: formatMoney(share.parameters.upper_price),
       },
-      { label: '网格数量', value: String(share.parameters.grid_count) },
-      {
-        label: '每格数量',
-        value: `${share.parameters.quantity_per_grid} 股/份`,
-      },
     ];
+
+    if (share.parameters.grid_count !== undefined) {
+      items.push({ label: '网格数量', value: String(share.parameters.grid_count) });
+    }
+    if (share.parameters.quantity_per_grid !== undefined) {
+      items.push({ label: '每格数量', value: `${share.parameters.quantity_per_grid} 股/份` });
+    } else {
+      const gridMode = share.parameters.grid_mode || 'price';
+      const conditionText =
+        gridMode === 'percent'
+          ? `触发涨跌幅 ${share.parameters.percent_step ?? 2}%`
+          : `触发价差 ¥${share.parameters.price_step ?? 1}`;
+      const tradeMode = share.parameters.trade_mode || 'quantity';
+      const tradeText =
+        tradeMode === 'amount'
+          ? `¥${formatMoney(share.parameters.amount_per_trade ?? 10000)}/笔`
+          : `${share.parameters.quantity_per_trade ?? 100} 股/笔`;
+      items.push({ label: '网格条件', value: conditionText }, { label: '交易规模', value: tradeText });
+    }
+    return items;
   }
 
   let threshold: BacktestShareField;
