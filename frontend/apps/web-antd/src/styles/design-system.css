@@ -198,13 +198,14 @@ html.dark {
   transition: all 0.2s ease !important;
 }
 
-.ant-btn-primary {
+/* 仅美化常规主按钮；danger 主按钮保留 Ant Design 的红色警示语义。 */
+.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost) {
   background: var(--fintech-accent-gradient) !important;
   border: none !important;
   box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35) !important;
 }
 
-.ant-btn-primary:hover {
+.ant-btn-primary:not(.ant-btn-dangerous):not(.ant-btn-background-ghost):hover {
   opacity: 0.92 !important;
   transform: translateY(-1px);
   box-shadow: 0 6px 18px rgba(59, 130, 246, 0.45) !important;

@@ -12,7 +12,7 @@ from typing import Any, Callable
 import pandas as pd
 
 from .instrument import Instrument, normalize_symbol, resolve_market
-from .series import DayQuality, anchors_to_rows, minute_end_times
+from .series import DayQuality, SeriesError, anchors_to_rows, minute_end_times
 from .tdx_source import DEFAULT_HOSTS, TdxSource
 
 ProgressCallback = Callable[[int, int, str], None]
@@ -130,8 +130,15 @@ def _download_chunk(
             trade_date = date.fromisoformat(daily["trade_date"])
             failures = []
             for attempt in range(1, 4):
-                anchors = source.minute_anchors(instrument, trade_date)
-                day_rows, quality = anchors_to_rows(trade_date, anchors, instrument)
+                try:
+                    anchors = source.minute_anchors(instrument, trade_date)
+                    day_rows, quality = anchors_to_rows(trade_date, anchors, instrument)
+                except SeriesError as exc:
+                    # 节点返回残缺分钟数据与对账失败同等处理：换节点重试，
+                    # 而不是让单个坏节点立刻废弃整个多日下载任务。
+                    failures.append(f"第{attempt}次: {exc}")
+                    source.failover()
+                    continue
                 close_matches = round(day_rows[-1]["close"], instrument.decimal_point) == round(
                     float(daily["close"]),
                     instrument.decimal_point,
@@ -143,7 +150,7 @@ def _download_chunk(
                 source.failover()
             else:
                 raise DownloadValidationError(
-                    f"{trade_date.isoformat()} 分钟数据连续3次未通过日K核对: " + "; ".join(failures)
+                    f"{trade_date.isoformat()} 分钟数据连续3次未通过校验: " + "; ".join(failures)
                 )
             rows.extend(day_rows)
             quality_rows.append(quality)

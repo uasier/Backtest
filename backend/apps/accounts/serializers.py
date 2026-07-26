@@ -211,13 +211,30 @@ class ManagedUserUpsertSerializer(serializers.Serializer):
     def update(self, instance, validated_data):
         password = validated_data.pop("password", serializers.empty)
         validated_data.pop("role_codes", None)
+        old_username = instance.username
         for field in self.USER_FIELDS:
             if field in validated_data:
                 setattr(instance, field, validated_data[field])
         if password not in (serializers.empty, None, ""):
             instance.set_password(password)
         instance.save()
+        if instance.username != old_username:
+            # 延迟导入避免 accounts 与 permissions 模块的循环依赖。
+            from apps.permissions import services as permission_services
+
+            permission_services.rename_user_key(
+                old_username=old_username,
+                new_username=instance.username,
+            )
         return instance
+
+
+class MeUpdateSerializer(serializers.Serializer):
+    """个人资料自助更新入参，仅允许有限字段并做类型与长度校验。"""
+
+    first_name = serializers.CharField(allow_blank=True, max_length=150, required=False)
+    last_name = serializers.CharField(allow_blank=True, max_length=150, required=False)
+    email = serializers.EmailField(allow_blank=True, required=False)
 
 
 class ManagedUserPasswordResetSerializer(serializers.Serializer):

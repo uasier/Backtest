@@ -22,7 +22,6 @@ from django.utils.dateparse import parse_datetime
 from .log_sanitization import (
     SENSITIVE_BODY_OMITTED,
     is_sensitive_request_path,
-    redact_payload,
     safe_error_message,
     safe_exception_frames,
     sanitize_file_metadata,
@@ -85,12 +84,6 @@ def _truncate(s: str, limit: int) -> str:
 
 def _redact_headers(items: Iterable[tuple[str, str]]) -> dict[str, str]:
     return sanitize_headers(items, max_value_length=MAX_HEADER_LEN)
-
-
-def _redact_body_keys(payload):
-    """保留历史内部调用名，实际规则统一由 log_sanitization 管理。"""
-
-    return redact_payload(payload)
 
 
 def _request_headers(request: HttpRequest) -> dict[str, str]:
@@ -540,13 +533,11 @@ class TraceIDMiddleware:
         set_trace_id(tid)
         try:
             response = self.get_response(request)
+            response[TRACE_HEADER_OUT] = tid
+            return response
         finally:
-            # 不在 finally 里 reset，因为 ContextVar 在 WSGI worker 复用线程时
-            # 会被下一个请求覆盖；显式清理确保线程切回时不残留旧值
-            pass
-        response[TRACE_HEADER_OUT] = tid
-        reset_trace_id()
-        return response
+            # 请求结束（含异常路径）后清理线程复用时残留的 trace_id。
+            reset_trace_id()
 
 
 class RequestLoggingMiddleware:

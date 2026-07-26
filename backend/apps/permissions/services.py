@@ -43,12 +43,6 @@ def _builtin_record_counts() -> dict:
     return {"permissions": len(BUILTIN_PERMISSIONS), "roles": len(BUILTIN_ROLES)}
 
 
-def clear_permission_runtime_cache() -> None:
-    global _builtin_records_checked_at
-    _builtin_records_checked_at = 0.0
-    bump_permission_cache_version()
-
-
 def bump_permission_cache_version() -> int:
     return bump_cache_version(PERMISSION_CACHE_VERSION_KEY)
 
@@ -223,14 +217,20 @@ def get_user_role_codes(user) -> list[str]:
     if not user or not getattr(user, "is_authenticated", False):
         return []
     now = timezone.now()
+    assignments = UserRoleAssignment.objects.filter(
+        account_user=user, enabled=True, role__enabled=True
+    ).exclude(role__code__in=REMOVED_BUILTIN_ROLE_CODES)
     codes = list(
-        UserRoleAssignment.objects.filter(account_user=user, enabled=True, role__enabled=True)
-        .exclude(role__code__in=REMOVED_BUILTIN_ROLE_CODES)
-        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
-        .values_list("role__code", flat=True)
+        assignments.filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now)).values_list(
+            "role__code", flat=True
+        )
     )
     if codes:
         return unique_role_codes(codes)
+    # 存在角色授权但全部过期时按过期即失效处理，只保留基础成员身份；
+    # 不能回退 user.role 字段，否则过期机制会被主角色同步原样绕过。
+    if assignments.exists():
+        return [ROLE_MEMBER]
     return _enabled_role_codes([getattr(user, "role", ROLE_MEMBER)]) or [ROLE_MEMBER]
 
 
@@ -446,23 +446,17 @@ def assign_roles_to_user(
     return get_user_role_codes(user)
 
 
-def assign_roles_to_user_key(*, user_key: str, role_codes: list[str], operator=None, source=None) -> list[str]:
-    """兼容内部调用名称，参数现表示本地用户名。"""
+def rename_user_key(*, old_username: str, new_username: str) -> None:
+    """用户名变更时同步权限侧以用户名为键的记录，避免直授权限漂移或被同名新账号继承。"""
 
-    user = User.objects.filter(username=user_key).first()
-    if user is None:
-        raise ValueError("本地用户不存在")
-    return assign_roles_to_user(
-        user=user,
-        role_codes=role_codes,
-        operator=operator,
-        source=source or UserRoleAssignment.SOURCE_MANUAL,
-    )
-
-
-def role_codes_for_user_key(user_key: str) -> list[str]:
-    user = User.objects.filter(username=user_key).first()
-    return get_user_role_codes(user) if user is not None else []
+    if old_username == new_username:
+        return
+    PermissionSubjectAssignment.objects.filter(
+        subject_type=PermissionSubjectAssignment.TYPE_USER,
+        subject_key=old_username,
+    ).update(subject_key=new_username)
+    UserRoleAssignment.objects.filter(user_key=old_username).update(user_key=new_username)
+    _schedule_permission_cache_invalidation()
 
 
 def permission_items_for_user_key(user_key: str):

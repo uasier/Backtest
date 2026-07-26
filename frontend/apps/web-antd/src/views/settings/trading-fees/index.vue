@@ -116,9 +116,11 @@ async function saveConfig() {
 
 function formatUpdatedAt(value: null | string) {
   if (!value) return '尚未保存自定义配置';
+  // 与全站其余时间展示统一钉在上海时区，避免非东八区用户看到不一致的时间。
   return new Intl.DateTimeFormat('zh-CN', {
     dateStyle: 'medium',
     timeStyle: 'medium',
+    timeZone: 'Asia/Shanghai',
   }).format(new Date(value));
 }
 

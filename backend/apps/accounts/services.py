@@ -19,16 +19,6 @@ VALID_PERMISSION_ROLES = {ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_MEMBER}
 USERNAME_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{2,19}$")
 
 
-def normalize_permission_role(role: str | None) -> str:
-    """将历史角色别名归一化为当前 RBAC 角色编码。"""
-
-    if role == "superuser":
-        return ROLE_SUPER_ADMIN
-    if role == "user":
-        return ROLE_MEMBER
-    return role if role in VALID_PERMISSION_ROLES else ROLE_MEMBER
-
-
 def ensure_member_role_assignment(user: User) -> User:
     """为没有 RBAC 授权的新账号补充默认成员角色。"""
 

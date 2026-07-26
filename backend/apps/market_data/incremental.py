@@ -90,11 +90,15 @@ def merge_incremental_download(
         instrument=increment.instrument,
         frame=merged,
         daily_quality=daily_quality,
+        # 本轮只对新增交易日执行日K对账；历史交易日沿用基础快照生成时的结论
+        # （快照能成功落盘即代表其全部交易日对账通过），字段如实记录核对范围。
         daily_reconciliation={
-            "checked_trading_days": len(daily_quality),
-            "mismatch_day_count": 0,
+            "scope": "increment_only",
+            "checked_trading_days": int(increment_reconciliation.get("checked_trading_days", 0)),
+            "base_checked_trading_days": int(base_reconciliation.get("checked_trading_days", 0)),
+            "mismatch_day_count": int(increment_reconciliation.get("mismatch_day_count", 0)),
             "maximum_volume_difference_lots": maximum_volume_difference,
-            "mismatches": [],
+            "mismatches": list(increment_reconciliation.get("mismatches") or []),
         },
         requested_start=requested_start,
         requested_end=requested_end,

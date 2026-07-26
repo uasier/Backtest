@@ -146,6 +146,32 @@ def write_dataset_snapshot(
         raise
 
 
+def prune_dataset_snapshots(root: Path, qualified_symbol: str, *, keep: set[str]) -> list[str]:
+    """删除该证券目录下不在保留清单中的快照目录，返回被删除的相对路径列表。
+
+    删除不可恢复：保留清单为空时一律不清理，避免调用方查询异常导致全量误删。
+    """
+
+    if not keep:
+        return []
+    try:
+        symbol_dir = _safe_dataset_path(root, qualified_symbol)
+    except DatasetError:
+        return []
+    if not symbol_dir.is_dir():
+        return []
+    removed = []
+    for child in sorted(symbol_dir.iterdir()):
+        if not child.is_dir():
+            continue
+        relative = f"{qualified_symbol}/{child.name}"
+        if relative in keep:
+            continue
+        shutil.rmtree(child, ignore_errors=True)
+        removed.append(relative)
+    return removed
+
+
 def load_snapshot_metadata(root: Path, relative_path: str) -> dict:
     path = _safe_dataset_path(root, relative_path) / "metadata.json"
     if not path.is_file():

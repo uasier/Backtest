@@ -60,16 +60,13 @@ class GridBacktestRunView(APIView):
         try:
             return Response(execute_grid_backtest(params, user=request.user))
         except TooManyBarsError as exc:
-            requested = params["interval"]
-            if requested == "auto":
-                requested = "1m"
             return Response(
                 {
                     "detail": str(exc),
                     "count": exc.count,
                     "max_bars": exc.maximum,
                     "suggested_interval": suggested_interval(
-                        requested,
+                        params["interval"],
                         params["start"],
                         params["end"],
                     ),

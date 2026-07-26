@@ -1,6 +1,6 @@
 from rest_framework import status
 from rest_framework.response import Response
-from rest_framework.views import exception_handler
+from rest_framework.views import exception_handler, set_rollback
 
 from apps.common.log_sanitization import safe_exception_frames
 from apps.common.trace import bound_logger
@@ -39,6 +39,8 @@ def custom_exception_handler(exc, context):
         path,
         type(exc).__name__,
     )
+    # 兜底返回 500 时同样标记事务回滚，避免视图前半段写入被静默提交。
+    set_rollback()
     return Response(
         {"detail": "internal server error"},
         status=status.HTTP_500_INTERNAL_SERVER_ERROR,
