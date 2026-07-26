@@ -168,7 +168,7 @@ export function strategyExecutionFields(
 
   if (share.strategy === 'grid') {
     const gridMetrics = share.result.metrics;
-    return [
+    const fields = [
       ...common,
       { label: '网格成交', value: `${gridMetrics.grid_trade_count} 笔` },
       { label: '买入次数', value: `${gridMetrics.buy_count} 次` },
@@ -178,6 +178,17 @@ export function strategyExecutionFields(
         value: `${gridMetrics.skipped_order_count} 笔`,
       },
     ];
+    // 旧版固定网格快照没有期末挂单数据，仅对新版动态网格快照展示。
+    const openOrders = share.result.open_orders;
+    if (openOrders) {
+      const openOrderText = (price: null | number) =>
+        price === null ? '越出边界，未挂单' : `¥${formatMoney(price)}`;
+      fields.push(
+        { label: '期末买入挂单', value: openOrderText(openOrders.buy) },
+        { label: '期末卖出挂单', value: openOrderText(openOrders.sell) },
+      );
+    }
+    return fields;
   }
 
   const addMetrics = share.result.metrics;

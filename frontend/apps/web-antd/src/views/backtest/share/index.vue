@@ -108,7 +108,7 @@ const tradeColumns = computed(() => {
     { key: 'reason', title: '原因', width: 130 },
   ];
   if (share.value?.strategy === 'grid') {
-    columns.push({ key: 'grid_level', title: '网格价', width: 110 });
+    columns.push({ key: 'grid_level', title: '委托触发价', width: 110 });
   } else {
     columns.unshift({ key: 'signal_time', title: '信号时间', width: 170 });
     columns.push({ key: 'signal_rate', title: '触发比例', width: 110 });
@@ -177,8 +177,8 @@ function tradeReason(reason: string) {
   const labels: Record<string, string> = {
     daily_drop_add: '跌幅加仓',
     drawdown_add: '回撤档位买入',
-    grid_buy: '网格买入',
-    grid_sell: '网格卖出',
+    grid_buy: '触发买入委托',
+    grid_sell: '触发卖出委托',
     initial_position: '初始建仓',
     position_loss_add: '持仓亏损加仓',
     take_profit_liquidation: '浮盈清仓',
