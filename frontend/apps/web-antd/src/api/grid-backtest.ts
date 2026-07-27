@@ -25,6 +25,8 @@ export interface GridBacktestDefaults extends TradingFeeValues {
 export interface GridBacktestCoverage {
   coverage: KlineCoverage;
   defaults: GridBacktestDefaults;
+  /** 建议参数的口径说明，含前瞻信息提示。 */
+  defaults_note: string;
   exchange: string;
   kline: BacktestKlineSnapshot;
   latest_close: number;
@@ -59,8 +61,12 @@ export interface GridBacktestRequest {
 export interface GridBacktestMetrics {
   annualized_return: number;
   benchmark_return: number;
-  /** 扣除全部交易影响后的总收益金额除以资金周转值。 */
-  capital_return: number;
+  /** 总收益金额除以资金周转值；实际动用资金过少、分母不足以支撑有意义比率时为 null。 */
+  capital_return: null | number;
+  /** 逐根 K 线持仓市值占总权益的平均比例。 */
+  average_exposure: number;
+  /** 空仓 K 线占全部 K 线的比例。 */
+  flat_bar_ratio: number;
   /** 各批买入成交额乘持有自然日后汇总，再除以回测总自然日。 */
   capital_turnover_value: number;
   buy_count: number;

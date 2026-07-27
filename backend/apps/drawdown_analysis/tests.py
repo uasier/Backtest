@@ -107,6 +107,29 @@ class DrawdownAnalysisEngineTests(SimpleTestCase):
             all(point["trading_days_to_target"] is None for point in result["buy_points"])
         )
 
+    def test_short_observed_points_are_reported_as_censored_not_failures(self):
+        # 前一个买点用 2 个交易日达标；最后一个买点只观察了 0 天就到区间末，
+        # 属于右删失样本，不能计为"未达标"，否则达标率被系统性低估。
+        bars = [bar(0, 100), bar(1, 80), bar(2, 88), bar(3, 96), bar(4, 78)]
+
+        result = run_drawdown_analysis(
+            bars,
+            analysis_config(
+                drawdown_threshold=Decimal("0.10"),
+                target_return=Decimal("0.20"),
+            ),
+        )
+
+        metrics = result["metrics"]
+        self.assertEqual(metrics["buy_point_count"], 3)
+        self.assertEqual(metrics["target_reached_count"], 1)
+        # 最后一个买点只观察了 0 天（< 历史最长达标用时 2 天），属删失样本。
+        self.assertEqual(metrics["censored_count"], 1)
+        # 下界口径把删失样本一并算作失败：1/3。
+        self.assertAlmostEqual(metrics["target_reached_rate"], 1 / 3)
+        # 排除观察时长不足的样本后：1/2，两个口径并列展示。
+        self.assertEqual(metrics["target_reached_rate_resolved"], 0.5)
+
     def test_no_buy_points_returns_zero_summary(self):
         result = run_drawdown_analysis(
             [bar(0, 100), bar(1, 99), bar(2, 101)],

@@ -151,6 +151,18 @@ def _execute_down_add_backtest(params: dict, *, strategy_type: str, user=None) -
         warnings.append(
             "部分加仓信号因现金不足或固定金额不足以买入一手而被跳过，请检查资金与加仓方式。"
         )
+    metrics = result["metrics"]
+    if metrics.get("capital_return") is None:
+        warnings.append(
+            "本次实际动用资金过少，资金收益率的分母不足以支撑有意义的比率，已不予展示；"
+            "请改看总收益与资金周转值。"
+        )
+    average_exposure = metrics.get("average_exposure")
+    if average_exposure is not None and average_exposure < 0.2:
+        warnings.append(
+            f"策略平均持仓敞口仅 {average_exposure * 100:.1f}%，大部分资金处于闲置状态；"
+            "总收益率与最大回撤都会被闲置现金稀释，与满仓买入持有直接比较并不对等。"
+        )
     if result["pending_signal"]:
         signal_name = "清仓" if result["pending_signal"] == "liquidate" else "加仓"
         warnings.append(f"最后一个交易日产生{signal_name}信号，但区间内没有下一交易日可执行。")

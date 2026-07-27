@@ -154,6 +154,10 @@ def run_dip_buy_backtest(
     realized_pnl = ZERO
     max_position = 0
     equity_curve = []
+    # 敞口统计：空仓 K 线数与逐根仓位占比之和，用于说明收益是在多大实际投入下取得的。
+    equity_sample_count = 0
+    flat_sample_count = 0
+    exposure_ratio_sum = ZERO
     peak_equity = ZERO
     max_drawdown = ZERO
     next_position_loss_level = config.position_loss_threshold
@@ -386,6 +390,11 @@ def run_dip_buy_backtest(
         position_value = position * bar["close"]
         strategy_value = cash + position_value
         benchmark_value = config.initial_cash * bar["close"] / first_close
+        equity_sample_count += 1
+        if position == 0:
+            flat_sample_count += 1
+        if strategy_value > ZERO:
+            exposure_ratio_sum += position_value / strategy_value
         peak_equity = max(peak_equity, strategy_value)
         if peak_equity > ZERO:
             max_drawdown = max(max_drawdown, (peak_equity - strategy_value) / peak_equity)
@@ -418,7 +427,9 @@ def run_dip_buy_backtest(
         start_timestamp=normalized_bars[0]["time"],
         end_timestamp=normalized_bars[-1]["time"],
         total_profit=final_value - config.initial_cash,
+        reference_capital=config.initial_cash,
     )
+    equity_samples = equity_sample_count or 1
     return {
         "strategy_type": config.strategy_type,
         "add_sizing_mode": "quantity" if config.quantity_per_add is not None else "amount",
@@ -444,7 +455,13 @@ def run_dip_buy_backtest(
             "final_value": _number(final_value),
             "total_return": _number(total_return),
             "capital_turnover_value": _number(capital_turnover.capital_turnover_value),
-            "capital_return": _number(capital_turnover.capital_return),
+            "capital_return": (
+                None
+                if capital_turnover.capital_return is None
+                else _number(capital_turnover.capital_return)
+            ),
+            "average_exposure": _number(exposure_ratio_sum / equity_samples),
+            "flat_bar_ratio": _number(Decimal(flat_sample_count) / Decimal(equity_samples)),
             "annualized_return": _number(
                 _annualized_return(
                     total_return,

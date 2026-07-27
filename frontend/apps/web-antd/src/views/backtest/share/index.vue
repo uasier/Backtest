@@ -81,8 +81,19 @@ const performanceFields = computed(() => {
     },
     {
       label: '资金收益率',
-      tone: returnTone(metrics.capital_return),
-      value: formatSignedPercent(metrics.capital_return),
+      tone: metrics.capital_return === null ? 'neutral' : returnTone(metrics.capital_return),
+      value:
+        metrics.capital_return === null
+          ? '—（动用资金过少，不可解释）'
+          : formatSignedPercent(metrics.capital_return),
+    },
+    {
+      label: '平均持仓敞口',
+      tone: 'neutral',
+      value:
+        metrics.average_exposure === undefined
+          ? '—'
+          : formatPercent(metrics.average_exposure, 1),
     },
     {
       label: '期末资产',

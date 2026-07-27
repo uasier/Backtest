@@ -205,7 +205,8 @@ class DipBuyBacktestEngineTests(SimpleTestCase):
         self.assertEqual(result["metrics"]["unexecuted_signal_count"], 1)
         self.assertEqual(result["metrics"]["transaction_count"], 0)
         self.assertEqual(result["metrics"]["capital_turnover_value"], 0)
-        self.assertEqual(result["metrics"]["capital_return"], 0)
+        # 全程没有成交，不存在资金收益率。
+        self.assertIsNone(result["metrics"]["capital_return"])
 
     def test_exit_cost_and_slippage_are_included_in_profit_signal(self):
         bars = [

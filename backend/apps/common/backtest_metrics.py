@@ -12,14 +12,18 @@ ZERO = Decimal("0")
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
+# 资金周转值低于参考本金的该比例时，资金收益率的分母过小、比值不再可解释。
+MEANINGFUL_TURNOVER_RATIO = Decimal("0.01")
+
+
 @dataclass(frozen=True)
 class CapitalTurnoverMetrics:
     """以逐笔买入本金和自然日持有时长计算的资金指标。"""
 
     # 各批买入成交额按持有自然日加权后除以回测总自然日。
     capital_turnover_value: Decimal
-    # 回测总收益金额相对资金周转值的比例。
-    capital_return: Decimal
+    # 回测总收益金额相对资金周转值的比例；分母过小无法解释时为 None。
+    capital_return: Decimal | None
 
 
 @dataclass
@@ -110,7 +114,17 @@ class CapitalTurnoverTracker:
         start_timestamp: int,
         end_timestamp: int,
         total_profit: Decimal,
+        reference_capital: Decimal | None = None,
     ) -> CapitalTurnoverMetrics:
+        """计算资金周转值与资金收益率。
+
+        reference_capital 传入本次回测的初始本金口径时，会用它判断资金周转值
+        是否大到足以支撑一个有意义的比率：策略若只短暂持有极小仓位、其余时间
+        空仓，分母会塌缩到接近 0，此时 total_profit / capital_turnover_value
+        会放大成 +228%、-208% 这类不可解释的数值。这种情况下返回 None，由调用
+        方明确告知使用者该指标不适用，而不是给出一个看起来精确的错误数字。
+        """
+
         start_on = _shanghai_date(start_timestamp)
         end_on = _shanghai_date(end_timestamp)
         total_days = _inclusive_days(start_on, end_on)
@@ -125,8 +139,28 @@ class CapitalTurnoverTracker:
             held_days = _inclusive_days(lot.bought_on, end_on)
             notional_days += lot.unit_notional * lot.quantity * held_days
         capital_turnover_value = notional_days / total_days
-        capital_return = total_profit / capital_turnover_value if capital_turnover_value > ZERO else ZERO
         return CapitalTurnoverMetrics(
             capital_turnover_value=capital_turnover_value,
-            capital_return=capital_return,
+            capital_return=_capital_return(
+                capital_turnover_value=capital_turnover_value,
+                total_profit=total_profit,
+                reference_capital=reference_capital,
+            ),
         )
+
+
+def _capital_return(
+    *,
+    capital_turnover_value: Decimal,
+    total_profit: Decimal,
+    reference_capital: Decimal | None,
+) -> Decimal | None:
+    if capital_turnover_value <= ZERO:
+        return None
+    if (
+        reference_capital is not None
+        and reference_capital > ZERO
+        and capital_turnover_value < reference_capital * MEANINGFUL_TURNOVER_RATIO
+    ):
+        return None
+    return total_profit / capital_turnover_value

@@ -166,6 +166,16 @@ def run_drawdown_analysis(bars: list[dict], config: DrawdownAnalysisConfig) -> d
 
     buy_point_count = len(buy_points)
     reached_count = len(reached_days)
+    # 尚未达标的买点全部是右删失样本：它们只是观察窗口不够长，并不等于"失败"。
+    # 观察时长已超过历史最长达标用时的，才有依据判定为未达标；其余按"观察中"
+    # 单独统计，避免 target_reached_rate 被系统性低估。
+    longest_reached = max(reached_days) if reached_days else 0
+    censored_count = sum(
+        1
+        for point in buy_points
+        if not point["target_reached"] and point["observed_trading_days"] < longest_reached
+    )
+    resolved_count = buy_point_count - censored_count
     return {
         "drawdown_threshold": _number(config.drawdown_threshold),
         "target_return": _number(config.target_return),
@@ -178,6 +188,12 @@ def run_drawdown_analysis(bars: list[dict], config: DrawdownAnalysisConfig) -> d
             "target_reached_count": reached_count,
             "target_unreached_count": buy_point_count - reached_count,
             "target_reached_rate": reached_count / buy_point_count if buy_point_count else 0.0,
+            # 观察时长不足、无法判定成败的买点数。
+            "censored_count": censored_count,
+            # 排除观察时长不足的买点后的达标率；与上面的下界口径并列展示。
+            "target_reached_rate_resolved": (
+                reached_count / resolved_count if resolved_count else None
+            ),
             "average_trading_days": (
                 sum(reached_days) / reached_count if reached_count else None
             ),
