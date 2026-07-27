@@ -92,7 +92,8 @@ class CapitalTurnoverTrackerTests(SimpleTestCase):
         self.assertEqual(metrics.capital_turnover_value, Decimal("2000"))
         self.assertEqual(metrics.capital_return, Decimal("0.2"))
 
-    def test_no_purchase_returns_zero_metrics(self):
+    def test_no_purchase_leaves_capital_return_undefined(self):
+        # 没有动用任何资金时不存在"资金收益率"，返回 None 而不是看似精确的 0。
         metrics = CapitalTurnoverTracker().calculate(
             start_timestamp=0,
             end_timestamp=86_400,
@@ -100,7 +101,38 @@ class CapitalTurnoverTrackerTests(SimpleTestCase):
         )
 
         self.assertEqual(metrics.capital_turnover_value, Decimal("0"))
-        self.assertEqual(metrics.capital_return, Decimal("0"))
+        self.assertIsNone(metrics.capital_return)
+
+    def test_negligible_turnover_against_reference_capital_is_undefined(self):
+        # 只短暂持有极小仓位、其余时间空仓时，分母塌缩会把比值放大成无意义的数，
+        # 传入参考本金后应判定为不可解释。
+        tracker = CapitalTurnoverTracker()
+        tracker.record_buy(timestamp=0, notional=Decimal("100"), quantity=100)
+        tracker.record_sell(timestamp=86_400, quantity=100)
+
+        metrics = tracker.calculate(
+            start_timestamp=0,
+            end_timestamp=86_400 * 400,
+            total_profit=Decimal("500"),
+            reference_capital=Decimal("100000"),
+        )
+
+        self.assertGreater(metrics.capital_turnover_value, Decimal("0"))
+        self.assertIsNone(metrics.capital_return)
+
+    def test_meaningful_turnover_still_reports_capital_return(self):
+        tracker = CapitalTurnoverTracker()
+        tracker.record_buy(timestamp=0, notional=Decimal("10000"), quantity=1000)
+
+        metrics = tracker.calculate(
+            start_timestamp=0,
+            end_timestamp=86_400,
+            total_profit=Decimal("2000"),
+            reference_capital=Decimal("100000"),
+        )
+
+        self.assertEqual(metrics.capital_turnover_value, Decimal("10000"))
+        self.assertEqual(metrics.capital_return, Decimal("0.2"))
 
     def test_rejects_invalid_trade_boundaries(self):
         tracker = CapitalTurnoverTracker()

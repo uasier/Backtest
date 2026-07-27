@@ -160,6 +160,9 @@ class _GridSession:
         self.equity_curve: list[dict] = []
         self.peak_equity = ZERO
         self.max_drawdown = ZERO
+        self.equity_sample_count = 0
+        self.flat_sample_count = 0
+        self.exposure_ratio_sum = ZERO
 
         # 初始持仓按首根收盘价确认成本，并计入资金占用统计。
         if self.position > 0:
@@ -366,6 +369,13 @@ class _GridSession:
         position_value = self.position * bar["close"]
         strategy_value = self.cash + position_value
         benchmark_value = self.initial_portfolio_capital * bar["close"] / self.first_close
+        # 统计敞口：空仓的 K 线数与逐根仓位占比之和，用于说明收益是在多大
+        # 实际投入下取得的（策略长期空仓时总收益率会被闲置现金稀释）。
+        self.equity_sample_count += 1
+        if self.position == 0:
+            self.flat_sample_count += 1
+        if strategy_value > ZERO:
+            self.exposure_ratio_sum += position_value / strategy_value
         self.peak_equity = max(self.peak_equity, strategy_value)
         if self.peak_equity > ZERO:
             drawdown = (self.peak_equity - strategy_value) / self.peak_equity
@@ -409,7 +419,9 @@ class _GridSession:
             start_timestamp=first_bar["time"],
             end_timestamp=last_bar["time"],
             total_profit=final_value - self.initial_portfolio_capital,
+            reference_capital=self.initial_portfolio_capital,
         )
+        samples = self.equity_sample_count or 1
         return {
             "open_orders": {
                 "buy": None if self.buy_order is None else _number(self.buy_order),
@@ -425,7 +437,13 @@ class _GridSession:
                 "final_value": _number(final_value),
                 "total_return": _number(total_return),
                 "capital_turnover_value": _number(capital_turnover.capital_turnover_value),
-                "capital_return": _number(capital_turnover.capital_return),
+                "capital_return": (
+                    None
+                    if capital_turnover.capital_return is None
+                    else _number(capital_turnover.capital_return)
+                ),
+                "average_exposure": _number(self.exposure_ratio_sum / samples),
+                "flat_bar_ratio": _number(Decimal(self.flat_sample_count) / Decimal(samples)),
                 "annualized_return": _number(
                     _annualized_return(total_return, first_bar["time"], last_bar["time"])
                 ),

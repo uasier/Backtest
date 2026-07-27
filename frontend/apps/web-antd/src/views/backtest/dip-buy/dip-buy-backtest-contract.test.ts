@@ -40,7 +40,11 @@ describe('跌幅加仓回测页面契约', () => {
     expect(api).toContain('position_pnl_ratio: number;');
     expect(api).toContain('cash: number;');
     expect(api).toContain('capital_turnover_value: number;');
-    expect(api).toContain('capital_return: number;');
+    // 分母过小时资金收益率不可解释，类型必须允许 null，页面据此展示占位。
+    expect(api).toContain('capital_return: null | number;');
+    expect(api).toContain('average_exposure: number;');
+    expect(page).toContain('平均持仓敞口');
+    expect(page).toContain('该比率不可解释');
     expect(api).not.toContain('capital_utilization: number;');
     expect(api).not.toContain('utilized_capital_return: number;');
     expect(page).toContain('当日下跌阈值（%）');

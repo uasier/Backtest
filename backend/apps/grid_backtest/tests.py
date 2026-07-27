@@ -181,6 +181,35 @@ class GridBacktestEngineTests(SimpleTestCase):
         self.assertEqual(result["metrics"]["grid_trade_count"], 0)
         self.assertEqual(result["metrics"]["skipped_order_count"], 1)
 
+    def test_exposure_metrics_expose_idle_capital(self):
+        # 初始持仓 0 且从未成交时，敞口为 0、空仓占比为 1，用于说明总收益率被闲置现金稀释。
+        result = run_grid_backtest(
+            [
+                bar(1_000, open_price=10.0, high=10.0, low=10.0, close=10.0),
+                bar(2_000, open_price=10.0, high=10.1, low=9.9, close=10.0),
+            ],
+            backtest_config(initial_position=0),
+        )
+
+        self.assertEqual(result["metrics"]["average_exposure"], 0.0)
+        self.assertEqual(result["metrics"]["flat_bar_ratio"], 1.0)
+        # 完全没有动用资金，资金收益率不可解释。
+        self.assertIsNone(result["metrics"]["capital_return"])
+
+    def test_capital_return_is_undefined_when_deployed_capital_is_negligible(self):
+        # 10 万本金只短暂买入 100 股约 900 元后长期空仓，分母塌缩，比值不可解释。
+        result = run_grid_backtest(
+            [
+                bar(1_000, open_price=10.0, high=10.0, low=10.0, close=10.0),
+                bar(2_000, open_price=10.0, high=10.0, low=8.8, close=8.9),
+                bar(3_000, open_price=8.9, high=11.5, low=8.9, close=11.5),
+            ],
+            backtest_config(initial_position=0, initial_cash=Decimal("100000")),
+        )
+
+        self.assertGreater(result["metrics"]["capital_turnover_value"], 0)
+        self.assertIsNone(result["metrics"]["capital_return"])
+
     def test_invalid_range_and_config_fail_clearly(self):
         bars = [
             bar(1_000, open_price=10.0, high=10.0, low=10.0, close=10.0),

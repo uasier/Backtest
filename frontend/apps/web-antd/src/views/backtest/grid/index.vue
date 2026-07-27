@@ -411,6 +411,14 @@ function returnColor(value: number) {
   if (value < 0) return '#ef4444';
   return undefined;
 }
+
+// 资金收益率可能因分母过小而不可解释，此时按中性样式展示占位。
+function capitalReturnTone(value: null | number) {
+  if (value === null) return 'neutral';
+  if (value > 0) return 'gain';
+  if (value < 0) return 'loss';
+  return 'neutral';
+}
 </script>
 
 <template>
@@ -534,6 +542,14 @@ function returnColor(value: number) {
           <Divider class="param-divider" orientation="left">
             网格区间与触发条件
           </Divider>
+          <Alert
+            v-if="coverageMatches && coverage?.defaults_note"
+            class="mb-4"
+            show-icon
+            type="warning"
+            message="建议上下界含前瞻信息"
+            :description="coverage.defaults_note"
+          />
           <Row :gutter="16">
             <Col :xs="24" :md="12" :xl="6">
               <FormItem
@@ -780,15 +796,10 @@ function returnColor(value: number) {
           </div>
           <div
             class="stat-card-wrapper"
-            :class="
-              result.metrics.capital_return > 0
-                ? 'gain'
-                : result.metrics.capital_return < 0
-                  ? 'loss'
-                  : 'neutral'
-            "
+            :class="capitalReturnTone(result.metrics.capital_return)"
           >
             <Statistic
+              v-if="result.metrics.capital_return !== null"
               title="资金收益率"
               :precision="2"
               suffix="%"
@@ -797,6 +808,24 @@ function returnColor(value: number) {
                 color: returnColor(result.metrics.capital_return),
               }"
             />
+            <template v-else>
+              <div class="ant-statistic-title">资金收益率</div>
+              <div class="text-2xl font-semibold text-muted-foreground">—</div>
+              <div class="mt-1 text-xs text-muted-foreground">
+                实际动用资金过少，该比率不可解释
+              </div>
+            </template>
+          </div>
+          <div class="stat-card-wrapper neutral">
+            <Statistic
+              title="平均持仓敞口"
+              :precision="1"
+              suffix="%"
+              :value="result.metrics.average_exposure * 100"
+            />
+            <div class="mt-1 text-xs text-muted-foreground">
+              空仓 {{ (result.metrics.flat_bar_ratio * 100).toFixed(1) }}% 的 K 线
+            </div>
           </div>
           <div
             class="stat-card-wrapper"

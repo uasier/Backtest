@@ -71,9 +71,35 @@ def grid_backtest_coverage(symbol: str, *, user=None) -> dict:
             "initial_cash": round(max(100_000, max(close_prices) * 100 * 10 * 1.1), 2),
             **trading_fees,
         },
+        # 建议上下界取自整段区间的收盘价极值，其中包含回测期内才会出现的价格，
+        # 属于前瞻信息。保留该默认值是为了开箱可用，但必须如实告知：直接沿用
+        # 会让网格恰好罩住已实现的波动区间，回测结果偏乐观。
+        "defaults_note": (
+            "网格上下界由整段区间的收盘价极值推算，包含回测期内才出现的价格（前瞻信息）。"
+            "直接沿用会让网格恰好覆盖已实现波动区间、结果偏乐观；正式评估请改用你在回测起点"
+            "时点能够得知的价格自行设定。"
+        ),
         "trading_fee_source": "user" if customized_fees else "system",
         "ohlc": metadata.get("ohlc") or {},
     }
+
+
+def _capital_metric_warnings(metrics: dict) -> list[str]:
+    """对可能被误读的资金类指标给出明确说明，避免使用者按字面值下结论。"""
+
+    messages = []
+    if metrics.get("capital_return") is None:
+        messages.append(
+            "本次实际动用资金过少，资金收益率的分母不足以支撑有意义的比率，已不予展示；"
+            "请改看总收益与资金周转值。"
+        )
+    average_exposure = metrics.get("average_exposure")
+    if average_exposure is not None and average_exposure < 0.2:
+        messages.append(
+            f"策略平均持仓敞口仅 {average_exposure * 100:.1f}%，大部分资金处于闲置状态；"
+            "总收益率与最大回撤都会被闲置现金稀释，与满仓买入持有直接比较并不对等。"
+        )
+    return messages
 
 
 def execute_grid_backtest(params: dict, *, user=None) -> dict:
@@ -136,6 +162,7 @@ def execute_grid_backtest(params: dict, *, user=None) -> dict:
         warnings.append("分钟 OHLC 由分钟收盘路径重建，并非交易所原始分钟开高低价。")
     if result["metrics"]["skipped_order_count"]:
         warnings.append("部分委托因现金不足、持仓不足或单笔金额不足一手被跳过，请检查资金与参数。")
+    warnings.extend(_capital_metric_warnings(result["metrics"]))
     if result["trades_truncated"]:
         warnings.append("成交明细超过 2000 条，接口仅返回前 2000 条，统计指标仍包含全部成交。")
     instrument = metadata.get("instrument") or {}
